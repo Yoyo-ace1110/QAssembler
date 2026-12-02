@@ -14,6 +14,7 @@
 #include<cstddef>
 #include<iomanip>
 #include<utility>
+#include<sstream>
 #include<concepts>
 #include<charconv>
 #include<iostream>
@@ -41,30 +42,14 @@ class  [[nodiscard]] Preprocessor;
 
 class  [[nodiscard]] Lexer;
 
-template<typename Derived>
-struct [[nodiscard]] Statement;
-struct [[nodiscard]] astOPENQASM;
-struct [[nodiscard]] astInclude ;
-struct [[nodiscard]] astQRegDecl;
-struct [[nodiscard]] astCRegDecl;
-struct [[nodiscard]] astMeasure ;
-struct [[nodiscard]] astReset   ;
-struct [[nodiscard]] astBarrier ;
-struct [[nodiscard]] astGateCall;
-struct [[nodiscard]] astOpaque  ;
-
-struct [[nodiscard]] ASTNode;
-class  [[nodiscard]] AST;
+// struct [[nodiscard]] ASTNode;
+// class  [[nodiscard]] AST;
 
 // declare pointers and assign as nullptr
 SrcManager*   srcman = nullptr; 
 ErrorManager* errman = nullptr;
 TokenManager* tokman = nullptr;
-AST*          ASTptr = nullptr;
-
-// concepts
-template<typename T>
-concept is_Statement_c = std::derived_from<T, Statement<T>>;
+// AST*          ASTptr = nullptr;
 
 // utilitys
 struct [[nodiscard]] Coordinate {
@@ -121,9 +106,9 @@ inline void print_vector(const std::vector<T>& arr) {
         if (_NSGetExecutablePath(path, &size) == 0) {
             return std::filesystem::canonical(std::filesystem::path(path)).parent_path();
         }
-    #else
-        return std::filesystem::current_path(); // Fallback
     #endif
+    // Fallback
+    return std::filesystem::current_path();
 }
 
 [[nodiscard]] inline bool convert_sv_to_int64(std::string_view sv, std::int64_t& val) {

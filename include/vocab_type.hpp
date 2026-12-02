@@ -101,13 +101,16 @@ struct Error {
     friend inline std::ostream& operator << (std::ostream& os, const Error& error) {
         // store the flags before output anything to os
         std::ios_base::fmtflags os_flag(os.flags());
+        const SrcFile* file = error.location.file_ptr();
         // calculate the line ranges of error
         SrcLoc begin_loc = error.location, end_loc = error.location;
-        if (error.length > 0) { end_loc.offset += error.length-1; }
+        if (error.length > 0) [[likely]] { end_loc.offset += error.length-1; }
+        // making the line ranges save even if tokens were modified 
+        begin_loc.offset = std::min(begin_loc.offset, file->length());
+        end_loc.offset   = std::min(end_loc.offset,   file->length());
         SrcCoord begin_coord(begin_loc), end_coord(end_loc);
         // prepare for padding
         size_t line_num_width = std::to_string(end_coord.row).length();
-        const SrcFile* file = error.location.file_ptr();
         std::string padding(line_num_width, ' ');
         // print error message
         os << "In " << begin_coord.filepath() << ": " << error.message << '\n';

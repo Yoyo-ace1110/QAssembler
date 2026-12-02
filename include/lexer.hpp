@@ -254,13 +254,12 @@ public:
         // initialize
         size_t length;
         bool is_in_quote = false;
-        Token token, dynamic;
+        Token token;
         SrcLoc start  (0, file->id);
         SrcLoc current(0, file->id);
-        tokman->tokens.reserve(tokman->size()+text.size()/4);
         // tokenize loop
         while (current.offset < text.size()) {
-            length = current.offset-start.offset+1;
+            length = current.offset-start.offset;
             // match quote
             if (is_in_quote) {
                 // quote closed
@@ -278,10 +277,14 @@ public:
             if (start.offset != current.offset) {
                 token = this->_match_symbol(current);
                 // only these four condition will end up this dynamic token
-                bool is_EOL   = text[current.offset] == '\n';
-                bool is_space = text[current.offset] == ' ' ;
-                bool is_quote = text[current.offset] == '"' ;
-                if (is_EOL || is_space || is_quote || token.is_valid()) {
+                bool is_EOL   = (text[current.offset] == '\n');
+                bool is_space = (text[current.offset] == ' ' );
+                bool is_quote = (text[current.offset] == '"' );
+                bool is_sign  = (text[current.offset] == '+' || text[current.offset] == '-');
+                bool last_one_is_exp = (text[current.offset-1] == 'e' || text[current.offset-1] == 'E');
+                bool number_starter  = (this->_is_number(text[start.offset]) || text[start.offset] == '.');
+                bool is_exp_sign = (is_sign || last_one_is_exp || number_starter);
+                if ((is_EOL || is_space || is_quote || token.is_valid()) && !is_exp_sign) {
                     this->_add_dynamic_token_or_fix_error(start, length-1);
                     start.offset = current.offset;
                 }

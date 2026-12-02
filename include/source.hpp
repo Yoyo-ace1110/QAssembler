@@ -37,7 +37,7 @@ struct SrcFile {
     }
     [[nodiscard]] inline constexpr Coordinate get_coord(size_t offset) const {
         using Iterator = std::vector<size_t>::const_iterator;
-        if (offset >= this->length()) [[unlikely]] {
+        if (offset > this->length()) [[unlikely]] {
             throw std::out_of_range("SrcFile offset out of range");
         }
         Iterator it = std::upper_bound(line_offsets.begin(), line_offsets.end(), offset);
@@ -69,8 +69,7 @@ struct SrcCoord {
     size_t row, col;
 
     // constructor
-    inline explicit SrcCoord(const SrcLoc& srcloc) noexcept
-    : file_id(srcloc.file_id) {
+    inline explicit SrcCoord(const SrcLoc& srcloc) : file_id(srcloc.file_id) {
         Coordinate coord = this->file_ptr()->get_coord(srcloc.offset);
         row = coord.row; 
         col = coord.col;

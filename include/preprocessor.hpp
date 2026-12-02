@@ -17,7 +17,7 @@ private:
         char this_char, next_char;
         const size_t len = file->modified.size();
         // scan until the char before file->end()
-        while (i < len-1) {
+        while (i+1 < len) {
             this_char = file->modified[i];
             next_char = file->modified[i+1];
             // single line comments

@@ -29,12 +29,12 @@ int main(int argc, char* argv[]) {
     SrcManager   source_manager;
     ErrorManager error_manager;
     TokenManager token_manager;
-    AST          ast;
+    // AST          ast;
     // always use ptr->...
     srcman = &source_manager;
     errman = &error_manager;
     tokman = &token_manager;
-    ASTptr = &ast;
+    // ASTptr = &ast;
     // processors
     Lexer lexer;
     Preprocessor preprocessor;
