@@ -249,8 +249,9 @@ public:
     inline void tokenize(SrcFile* srcfile) {
         file = srcfile;
         file->compute_line_offsets();
+        // record ["tok_begin", tok_end)
+        file->tok_begin = tokman->size();
         const std::string& text = file->modified;
-        if (text.empty()) return;
         // initialize
         size_t length;
         bool is_in_quote = false;
@@ -259,7 +260,7 @@ public:
         SrcLoc current(0, file->id);
         // tokenize loop
         while (current.offset < text.size()) {
-            length = current.offset-start.offset;
+            length = current.offset-start.offset+1;
             // match quote
             if (is_in_quote) {
                 // quote closed
@@ -283,7 +284,7 @@ public:
                 bool is_sign  = (text[current.offset] == '+' || text[current.offset] == '-');
                 bool last_one_is_exp = (text[current.offset-1] == 'e' || text[current.offset-1] == 'E');
                 bool number_starter  = (this->_is_number(text[start.offset]) || text[start.offset] == '.');
-                bool is_exp_sign = (is_sign || last_one_is_exp || number_starter);
+                bool is_exp_sign = (is_sign && last_one_is_exp && number_starter);
                 if ((is_EOL || is_space || is_quote || token.is_valid()) && !is_exp_sign) {
                     this->_add_dynamic_token_or_fix_error(start, length-1);
                     start.offset = current.offset;
@@ -326,9 +327,14 @@ public:
         }
         // the last token
         if (start.offset != current.offset) {
-            length = current.offset-start.offset+1;
+            length = current.offset-start.offset;
             this->_add_dynamic_token_or_fix_error(start, length);
         }
+        // Eof token in the end
+        SrcLoc srcloc = SrcLoc(text.size(), file->id);
+        tokman->emplace_back(srcloc, std::string_view{}, Token::Kind::Eof);
+        // record [tok_begin, "tok_end")
+        file->tok_end = tokman->size();
     }
 };
 

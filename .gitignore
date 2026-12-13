@@ -3,6 +3,7 @@ old/
 build/
 push.bat
 test.cpp
+test.qasm
 trash.txt
 result.txt
 CompilerExample/

@@ -42,14 +42,17 @@ class  [[nodiscard]] Preprocessor;
 
 class  [[nodiscard]] Lexer;
 
-// struct [[nodiscard]] ASTNode;
-// class  [[nodiscard]] AST;
+struct [[nodiscard]] Exrta;
+struct [[nodiscard]] Node;
+class  [[nodiscard]] AST;
+
+class  [[nodiscard]] Parser;
 
 // declare pointers and assign as nullptr
 SrcManager*   srcman = nullptr; 
 ErrorManager* errman = nullptr;
 TokenManager* tokman = nullptr;
-// AST*          ASTptr = nullptr;
+AST*          ASTptr = nullptr;
 
 // utilitys
 struct [[nodiscard]] Coordinate {

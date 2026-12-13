@@ -48,8 +48,60 @@ struct Token {
         Identifier,
         RealNumber,
         StringLiteral,
+        // End of file
+        Eof,
     };
     
+    // get the name of the kind
+    [[nodiscard]] static constexpr std::string_view kind_name(Kind kind) noexcept {
+        switch (kind) {
+            case Kind::Invalid:       return "invalid";
+            // keywords
+            case Kind::OpenQASM:      return "openqasm";
+            case Kind::Include:       return "include";
+            case Kind::If:            return "if";
+            case Kind::QReg:          return "qreg";
+            case Kind::CReg:          return "creg";
+            case Kind::Gate:          return "gate";
+            case Kind::Reset:         return "reset";
+            case Kind::Opaque:        return "opaque";
+            case Kind::Measure:       return "measure";
+            case Kind::Barrier:       return "barrier";
+            // built-in
+            case Kind::Const_pi:      return "const pi";
+            case Kind::Func_ln:       return "func ln";
+            case Kind::Func_sin:      return "func sin";
+            case Kind::Func_cos:      return "func cos";
+            case Kind::Func_tan:      return "func tan";
+            case Kind::Func_exp:      return "func exp";
+            case Kind::Func_sqrt:     return "func sqrt";
+            // operators
+            case Kind::Plus:          return "'+'";
+            case Kind::Minus:         return "'-'";
+            case Kind::Times:         return "'*'";
+            case Kind::Devide:        return "'/'";
+            case Kind::Power:         return "'^'";
+            // symbols
+            case Kind::Arrow:         return "'->'";
+            case Kind::Equal:         return "'=='";
+            case Kind::Comma:         return "','";
+            case Kind::Semicolon:     return "';'";
+            case Kind::LeftBracket:   return "'['";
+            case Kind::RightBracket:  return "']'";
+            case Kind::LeftBrace:     return "'{'";
+            case Kind::RightBrace:    return "'}'";
+            case Kind::LeftParen:     return "'('";
+            case Kind::RightParen:    return "')'";
+            // dynamic
+            case Kind::nnInteger:     return "nninteger";
+            case Kind::Identifier:    return "identifier";
+            case Kind::RealNumber:    return "realnumber";
+            case Kind::StringLiteral: return "stringliteral";
+            case Kind::Eof:           return "eof";
+        }
+        return "invalid";
+    }
+
     // member
     SrcLoc location;
     std::string_view text;
@@ -156,6 +208,14 @@ struct ErrorManager {
     inline constexpr void emplace_back(const SrcLoc& srcloc, size_t len, const std::string& msg) {
         errors.emplace_back(srcloc, len, msg);
     }
+
+    // operator
+    inline constexpr Error& operator [] (size_t index) noexcept {
+        return errors[index];
+    }
+    inline constexpr const Error& operator [] (size_t index) const noexcept {
+        return errors[index];
+    }
 };
 
 struct TokenManager {
@@ -166,7 +226,7 @@ struct TokenManager {
     inline TokenManager() noexcept = default;
 
     // function
-    [[nodiscard]] inline constexpr size_t size() const noexcept {
+    [[nodiscard]] inline size_t size() const noexcept {
         return tokens.size();
     }
     inline void push_back(const Token& token) {
@@ -179,6 +239,14 @@ struct TokenManager {
         fixed_str.push_back(str);
         std::string_view sv = fixed_str.back();
         this->emplace_back(srcloc, sv, kind_);
+    }
+    
+    // operator
+    [[nodiscard]] inline Token& operator [] (size_t index) noexcept {
+        return tokens[index];
+    }
+    [[nodiscard]] inline const Token& operator [] (size_t index) const noexcept {
+        return tokens[index];
     }
 };
 

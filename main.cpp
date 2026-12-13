@@ -29,15 +29,16 @@ int main(int argc, char* argv[]) {
     SrcManager   source_manager;
     ErrorManager error_manager;
     TokenManager token_manager;
-    // AST          ast;
+    AST          ast;
     // always use ptr->...
     srcman = &source_manager;
     errman = &error_manager;
     tokman = &token_manager;
-    // ASTptr = &ast;
+    ASTptr = &ast;
     // processors
     Lexer lexer;
     Preprocessor preprocessor;
+    Parser parser;
 
     // ----- parse every file -----
     size_t main_id = source_manager.add_file(main_path, ss.str());
@@ -50,6 +51,8 @@ int main(int argc, char* argv[]) {
         // Process pipeline
         preprocessor.preprocess(&current_file);
         lexer.tokenize(&current_file);
+        // parser
+        parser.parse(&current_file);
     }
 
     // output
@@ -59,11 +62,11 @@ int main(int argc, char* argv[]) {
     }
     std::cout << "----- ErrorManager -----\n";
     for (size_t i = 0; i < errman->size(); i++) {
-        std::cout << errman->errors[i] << "\n";
+        std::cout << (*errman)[i] << "\n";
     }
     std::cout << "----- TokenManager -----\n";
     for (size_t i = 0; i < tokman->size(); i++) {
-        std::cout << tokman->tokens[i] << "\n";
+        std::cout << (*tokman)[i] << "\n";
     }
 }
 

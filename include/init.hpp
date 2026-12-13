@@ -6,5 +6,7 @@
 #include"vocab_type.hpp"
 #include"preprocessor.hpp"
 #include"lexer.hpp"
+#include"ast.hpp"
+#include"parser.hpp"
 
 #endif

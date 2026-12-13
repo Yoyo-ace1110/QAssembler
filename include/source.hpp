@@ -18,6 +18,7 @@ struct SrcFile {
     std::string content;
     std::string modified;
     std::vector<size_t> line_offsets;
+    size_t tok_begin = npos, tok_end = npos;
 
     inline constexpr SrcFile(size_t id_, const std::string& content_) noexcept
     : id(id_), content(content_), modified(content_) {}
