@@ -68,7 +68,12 @@ int main(int argc, char* argv[]) {
     for (size_t i = 0; i < tokman->size(); i++) {
         std::cout << (*tokman)[i] << "\n";
     }
+    std::cout << "----- AST -----\n";
+    ast.dump(std::cout);
+
 }
 
 // g++ main.cpp -o main.exe -O3 -Wall -Wextra -g3 -std=c++20 -static -static-libgcc -static-libstdc++
-// declare forwarding -> declare null ptrs -> define class/struct -> construct objects -> assign ptrs -> main()
+// warning system like errman?
+// panic mode
+// 

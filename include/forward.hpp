@@ -1,7 +1,7 @@
 #ifndef YOYO_ACE1110_QASSEMBLER_FORWARD_HPP
 #define YOYO_ACE1110_QASSEMBLER_FORWARD_HPP
 
-#include<span>
+#include<bit>
 #include<array>
 #include<deque>
 #include<string>
@@ -26,6 +26,8 @@
 
 using size_t = std::size_t;
 inline static constexpr size_t npos = std::numeric_limits<size_t>::max();
+
+// declare forwarding -> declare null ptrs -> define class/struct -> construct objects -> assign ptrs -> main()
 
 // declare forwarding
 struct [[nodiscard]] SrcLoc;
@@ -114,14 +116,17 @@ inline void print_vector(const std::vector<T>& arr) {
     return std::filesystem::current_path();
 }
 
-[[nodiscard]] inline bool convert_sv_to_int64(std::string_view sv, std::int64_t& val) {
+// return whether the result overflowed
+// convert std::string_view sv into std::uint64_t and store it at &val 
+[[nodiscard]] inline bool convert_sv_to_u64(std::string_view sv, std::uint64_t& val) {
     // return whether it was overflow
     std::from_chars_result result = std::from_chars(sv.data(), sv.data() + sv.size(), val);
     // convert successfully
-    if      (result.ec == std::errc{}) { return false; }
-    else if (result.ec == std::errc::result_out_of_range) { return true; }
+    // if      (result.ec == std::errc{}) { return false; }
+    // else if (result.ec == std::errc::result_out_of_range) { return true; }
     // invalid std::string_view
-    else throw std::invalid_argument("invalid std::string_view to convert to std::int64_t");
+    // else throw std::invalid_argument("invalid std::string_view to convert to std::uint64_t");
+    return (result.ec != std::errc{});
 }
 
 #endif

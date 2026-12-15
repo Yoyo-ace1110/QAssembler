@@ -151,7 +151,8 @@ private:
         // real number & interger
         else if (this->_is_number(file->modified[index]) || file->modified[index] == '.') {
             string_buffer += file->modified[index];
-            bool has_exponent = false, has_decimal_point = false;
+            bool has_exponent = false;
+            bool has_decimal_point = (file->modified[index] == '.');
             for (size_t i = index+1; i < index+length; ++i) {
                 if (this->_is_number(file->modified[i])) {
                     string_buffer += file->modified[i];
