@@ -138,16 +138,20 @@ struct Token {
 };
 
 struct Error {
+    // level of error
+    enum class Level : std::uint8_t { Warning, Error };
+
     // member
     size_t length;
     SrcLoc location;
     std::string message;
+    Level level = Level::Error;
 
     // constructor
-    inline Error(const Token& token, const std::string& msg) noexcept
-    : length(token.length()), location(token.location), message(msg) {}
-    inline Error(const SrcLoc& srcloc, size_t len, const std::string& msg) noexcept
-    : length(len), location(srcloc), message(msg) {}
+    inline Error(const Token& token, const std::string& msg, Level lv = Level::Error) noexcept
+    : length(token.length()), location(token.location), message(msg), level(lv) {}
+    inline Error(const SrcLoc& srcloc, size_t len, const std::string& msg, Level lv = Level::Error) noexcept
+    : length(len), location(srcloc), message(msg), level(lv) {}
     
     // operator
     friend inline std::ostream& operator << (std::ostream& os, const Error& error) {
@@ -165,7 +169,9 @@ struct Error {
         size_t line_num_width = std::to_string(end_coord.row).length();
         std::string padding(line_num_width, ' ');
         // print error message
-        os << "In " << begin_coord.filepath() << ": " << error.message << '\n';
+        os << "In " << begin_coord.filepath() << ": ";
+        os << (error.level == Error::Level::Warning ? "warning" : "error");
+        os << ": " << error.message << '\n';
         // print source code and '^' tags
         for (size_t line = begin_coord.row; line <= end_coord.row; ++line) {
             // print source code
@@ -193,20 +199,46 @@ struct Error {
 };
 
 struct ErrorManager {
+private:
+    inline constexpr void update_counter(Error::Level level) noexcept {
+        using Level = Error::Level;
+        switch (level) {
+            case Level::Error  : ++error_count  ; break;
+            case Level::Warning: ++warning_count; break;
+        }
+    }
+public:
+    size_t error_count = 0;
+    size_t warning_count = 0;
     std::vector<Error> errors;
 
     // function
     [[nodiscard]] inline constexpr size_t size() const noexcept {
         return errors.size();
     }
+    [[nodiscard]] bool has_error() const noexcept {
+        return (error_count > 0);
+    }
     inline constexpr void push_back(const Error& error) {
+        this->update_counter(error.level);
         errors.push_back(error);
     }
-    inline constexpr void emplace_back(const Token& token, const std::string& msg) {
-        errors.emplace_back(token, msg);
+    inline constexpr void emplace_back(
+        const Token& token, 
+        const std::string& msg, 
+        Error::Level level = Error::Level::Error
+    ) { 
+        this->update_counter(level);
+        errors.emplace_back(token, msg, level); 
     }
-    inline constexpr void emplace_back(const SrcLoc& srcloc, size_t len, const std::string& msg) {
-        errors.emplace_back(srcloc, len, msg);
+    inline constexpr void emplace_back(
+        const SrcLoc& srcloc, 
+        size_t len, 
+        const std::string& msg, 
+        Error::Level level = Error::Level::Error
+    ) { 
+        this->update_counter(level);
+        errors.emplace_back(srcloc, len, msg, level); 
     }
 
     // operator
@@ -215,6 +247,12 @@ struct ErrorManager {
     }
     inline constexpr const Error& operator [] (size_t index) const noexcept {
         return errors[index];
+    }
+    friend inline std::ostream& operator << (std::ostream& os, const ErrorManager& error_manager) {
+        for (size_t i = 0; i < error_manager.size(); i++) {
+            os << error_manager[i] << "\n";
+        }
+        return os;
     }
 };
 
@@ -247,6 +285,12 @@ struct TokenManager {
     }
     [[nodiscard]] inline const Token& operator [] (size_t index) const noexcept {
         return tokens[index];
+    }
+    friend inline std::ostream& operator << (std::ostream& os, const TokenManager& token_manager) {
+        for (size_t i = 0; i < token_manager.size(); i++) {
+            os << token_manager[i] << "\n";
+        }
+        return os;
     }
 };
 

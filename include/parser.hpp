@@ -8,6 +8,10 @@
 
 class Parser {
 private:
+    // panic mode: once error occurs, this will be true
+    // after a new keyword or ";" is found, quit panic mode 
+    // in panic mode, error will not be recorded, and finger stops moving
+    bool panic = false;
     // use a finger to point at current token
     size_t finger = npos;
     SrcFile* file = nullptr;
@@ -20,6 +24,7 @@ private:
     
     // check if token is as expected, return token index or npos if error occured
     inline size_t expected(Token::Kind kind, bool shift = true) {
+        if (panic) return npos;
         size_t old_finger = finger;
         // report error if kind does not match
         if (this->token().kind != kind) [[unlikely]] {
@@ -27,20 +32,12 @@ private:
             std::string_view kind2 = Token::kind_name(this->token().kind);
             std::string msg = to_str("expected ", kind1, ", got ", kind2);
             errman->emplace_back(this->token(), msg);
+            panic = true;
             return npos;
         }
         if (shift) { ++finger; }
         return old_finger;
     } 
-
-    // report error for a unknown token and skip it
-    inline void handle_unknown() {
-        std::string_view kind = Token::kind_name(this->token().kind);
-        std::string msg = to_str("Unknown token: ", kind); 
-        errman->push_back(Error(this->token(), msg));
-        // default: shift 1 token
-        ++finger;
-    }
 
     // parse a qbit or whole qreg
     inline size_t expected_qref() {
@@ -55,6 +52,54 @@ private:
         return ASTptr->add_node(Node::Kind::QregRef, tok_index, left, right);
     }
 
+    // report error for a unknown token and skip it
+    inline void handle_unknown() {
+        std::string_view kind = Token::kind_name(this->token().kind);
+        std::string msg = to_str("Unknown token: ", kind); 
+        errman->push_back(Error(this->token(), msg));
+        // default: shift 1 token
+        panic = true;
+        ++finger;
+    }
+
+    // compare if it is a kind of keyword
+    // inline bool is_start_of_statement(Token::Kind kind) const {
+    //     using Kind = Token::Kind;
+    //     return 
+    //         kind == Kind::OpenQASM || 
+    //         kind == Kind::Include || 
+    //         kind == Kind::QReg || 
+    //         kind == Kind::CReg ||
+    //         kind == Kind::Gate || 
+    //         kind == Kind::Opaque || 
+    //         kind == Kind::If || 
+    //         kind == Kind::Reset ||
+    //         kind == Kind::Measure || 
+    //         kind == Kind::Barrier;
+    // }
+
+    // panic mode recovery
+    inline void recover() {
+        size_t depth = 0;
+        if (!panic) return;
+        while (this->token().kind != Token::Kind::Eof) {
+            Token::Kind kind = this->token().kind;
+            if (kind == Token::Kind::LeftBrace) {
+                ++depth;
+            }
+            else if (kind == Token::Kind::RightBrace) {
+                if (depth == 0) break;
+                --depth;
+            }
+            else if (kind == Token::Kind::Semicolon && depth == 0) {
+                ++finger;
+                break;
+            }
+            ++finger;
+        }
+        panic = false;
+    }
+
 public:
     inline size_t parse(SrcFile* srcfile) {
         file = srcfile;
@@ -64,6 +109,8 @@ public:
         finger = file->tok_begin;
         // loop {parse a token, add to ast}
         while (this->token().kind != Token::Kind::Eof) {
+            if (panic) { this->recover(); break; }
+            // declarations
             size_t tok_index;
             size_t left  = npos;
             size_t right = npos;
@@ -95,7 +142,11 @@ public:
                         std::string msg = "creg size out of range";
                         errman->emplace_back(this->token(-1), msg);
                     } else { right = size_of_creg; }
-                    // TODO: warn case (size==0)
+                    // warning: in case size_of_creg=0
+                    if (size_of_creg == 0) [[unlikely]] {
+                        std::string msg = "creg size is zero";
+                        errman->emplace_back(this->token(-1), msg, Error::Level::Warning);
+                    }
                 }
                 this->expected(Token::Kind::RightBracket);
                 this->expected(Token::Kind::Semicolon);
@@ -115,7 +166,11 @@ public:
                         std::string msg = "qreg size out of range";
                         errman->emplace_back(this->token(-1), msg);
                     } else { right = size_of_qreg; }
-                    // TODO: warn case (size==0)
+                    // warning: in case size_of_qreg=0
+                    if (size_of_qreg == 0) [[unlikely]] {
+                        std::string msg = "qreg size is zero";
+                        errman->emplace_back(this->token(-1), msg, Error::Level::Warning);
+                    }
                 }
                 this->expected(Token::Kind::RightBracket);
                 this->expected(Token::Kind::Semicolon);
@@ -130,8 +185,8 @@ public:
                 top_extra.push_back(ASTptr->add_node(Node::Kind::Reset, tok_index, left));
                 continue;
             }
-            // unknown token
-            this->handle_unknown();
+            // skkip unknown token and report error
+            if (!panic) this->handle_unknown();
         }
         program_left = ASTptr->add_list(std::move(top_extra));
         return ASTptr->add_node(Node::Kind::Program, file->tok_begin, program_left);

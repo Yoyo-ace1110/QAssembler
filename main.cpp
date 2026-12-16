@@ -58,22 +58,14 @@ int main(int argc, char* argv[]) {
     // output
     std::cout << "----- SourceManager -----\n";
     for (size_t i = 0; i < srcman->size(); i++) {
-        std::cout << "File " << srcman->get_path(i) << ": " << srcman->get_file(i).length() << " characters\n";
+        std::cout << "File " << srcman->get_path(i) << ": ";
+        std::cout << srcman->get_file(i).length() << " characters\n";
     }
-    std::cout << "----- ErrorManager -----\n";
-    for (size_t i = 0; i < errman->size(); i++) {
-        std::cout << (*errman)[i] << "\n";
-    }
-    std::cout << "----- TokenManager -----\n";
-    for (size_t i = 0; i < tokman->size(); i++) {
-        std::cout << (*tokman)[i] << "\n";
-    }
+    std::cout << "----- ErrorManager -----\n" << (*errman);
+    std::cout << "----- TokenManager -----\n" << (*tokman);
     std::cout << "----- AST -----\n";
     ast.dump(std::cout);
 
 }
 
 // g++ main.cpp -o main.exe -O3 -Wall -Wextra -g3 -std=c++20 -static -static-libgcc -static-libstdc++
-// warning system like errman?
-// panic mode
-// 
