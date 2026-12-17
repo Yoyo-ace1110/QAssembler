@@ -188,7 +188,7 @@ private:
         if (panic) return npos;
         size_t left = npos, tok_index = finger;
         Node::Kind kind = Node::Kind::ExprList;
-        // empty expression list without any paren
+        // #1: empty expression list without any paren
         if (this->token().kind != Token::Kind::LeftParen) {
             left = ASTptr->add_list(extra);
             return ASTptr->add_node(kind, tok_index, left);
@@ -196,6 +196,12 @@ private:
         ++finger;
         // empty expression list with a pair of paren
         if (this->token().kind == Token::Kind::RightParen) {
+            // warn for redundant paren
+            std::string msg = "empty () is redundant";
+            Error::Level level = Error::Level::Warning;
+            errman->emplace_back(this->token(), msg, level);
+            // same as #1
+            ++finger;
             left = ASTptr->add_list(extra);
             return ASTptr->add_node(kind, tok_index, left);
         }
