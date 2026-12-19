@@ -39,17 +39,37 @@ private:
         return old_finger;
     } 
 
-    // parse a qbit or whole qreg
-    inline size_t expected_qref() {
+    // parse a bit or whole reg
+    inline size_t expected_ref(Node::Kind kind) {
         size_t right = npos;
         size_t tok_index = finger;
+        bool is_qref = (kind == Node::Kind::QregRef);
+        bool is_cref = (kind == Node::Kind::CregRef);
+        if (!is_qref && !is_cref) [[unlikely]] {
+            std::string msg = "In expected_ref: Node::Kind must be ";
+            throw std::invalid_argument(to_str(msg, "CregRef or QregRef"));
+        }
         size_t left = this->expected(Token::Kind::Identifier);
         if (this->token().kind == Token::Kind::LeftBracket) {
             ++finger;
             right = this->expected(Token::Kind::nnInteger);
             this->expected(Token::Kind::RightBracket);
         }
-        return ASTptr->add_node(Node::Kind::QregRef, tok_index, left, right);
+        return ASTptr->add_node(kind, tok_index, left, right);
+    }
+
+    // parse a list of qbit or whole qreg
+    inline size_t expected_qref_list() {
+        // ensure there are at least one ref in extra
+        size_t first = this->expected_ref(Node::Kind::QregRef);
+        Extra extra = {first};
+        // try to scan for more ref
+        // loop(scan "," and a ref)
+        while (this->token().kind == Token::Kind::Comma) {
+            ++finger;
+            extra.push_back(this->expected_ref(Node::Kind::QregRef));
+        }
+        return ASTptr->add_list(std::move(extra));
     }
 
     // report error for a unknown token and skip it
@@ -61,22 +81,6 @@ private:
         panic = true;
         ++finger;
     }
-
-    // compare if it is a kind of keyword
-    // inline bool is_start_of_statement(Token::Kind kind) const {
-    //     using Kind = Token::Kind;
-    //     return 
-    //         kind == Kind::OpenQASM || 
-    //         kind == Kind::Include || 
-    //         kind == Kind::QReg || 
-    //         kind == Kind::CReg ||
-    //         kind == Kind::Gate || 
-    //         kind == Kind::Opaque || 
-    //         kind == Kind::If || 
-    //         kind == Kind::Reset ||
-    //         kind == Kind::Measure || 
-    //         kind == Kind::Barrier;
-    // }
 
     // panic mode recovery
     inline void recover() {
@@ -109,12 +113,15 @@ public:
         finger = file->tok_begin;
         // loop {parse a token, add to ast}
         while (this->token().kind != Token::Kind::Eof) {
-            if (panic) { this->recover(); break; }
+            if (panic) {
+                this->recover(); 
+                continue; 
+            }
             // declarations
-            size_t tok_index;
             size_t left  = npos;
             size_t right = npos;
-            // single case
+            size_t tok_index = npos;
+            // grammer cases
             if (this->token().kind == Token::Kind::OpenQASM) {
                 tok_index = finger++;
                 left = this->expected(Token::Kind::RealNumber);
@@ -177,15 +184,30 @@ public:
                 top_extra.push_back(ASTptr->add_node(Node::Kind::QregDecl, tok_index, left, right));
                 continue;
             }
-            // double cases
             if (this->token().kind == Token::Kind::Reset) {
                 tok_index = finger++;
-                left = this->expected_qref();
+                left = this->expected_ref(Node::Kind::QregRef);
                 this->expected(Token::Kind::Semicolon);
                 top_extra.push_back(ASTptr->add_node(Node::Kind::Reset, tok_index, left));
                 continue;
             }
-            // skkip unknown token and report error
+            if (this->token().kind == Token::Kind::Measure) {
+                tok_index = finger++;
+                left  = this->expected_ref(Node::Kind::QregRef);
+                this->expected(Token::Kind::Arrow);
+                right = this->expected_ref(Node::Kind::CregRef);
+                this->expected(Token::Kind::Semicolon);
+                top_extra.push_back(ASTptr->add_node(Node::Kind::Measure, tok_index, left, right));
+                continue;
+            }
+            if (this->token().kind == Token::Kind::Barrier) {
+                tok_index = finger++;
+                left = this->expected_qref_list();
+                this->expected(Token::Kind::Semicolon);
+                top_extra.push_back(ASTptr->add_node(Node::Kind::Barrier, tok_index, left));
+                continue;
+            }
+            // skip unknown token and report error
             if (!panic) this->handle_unknown();
         }
         program_left = ASTptr->add_list(std::move(top_extra));

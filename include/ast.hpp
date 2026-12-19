@@ -5,14 +5,20 @@
 #include"source.hpp"
 #include"vocab_type.hpp"
 
-struct Extra : public std::vector<size_t> {};
+struct Extra : public std::vector<size_t> {
+    // avoid triggering aggregate initialization
+    using std::vector<size_t>::vector;
+};
 
 struct Node {
     // Every kind of Node and the meaning of its left/right
     enum class Kind : std::uint8_t {
+        // format of the comments here:
+        // "tok:X" means the index of token X
+        // "left, right" child's meaning before every key
         None,
-        // the tok_index of Node Program is the first token of the file
-        // left=extra_index, right=npos
+        // tok_index == the first token index of the file
+        // extra_index, npos
         Program,
         // tok:version, npos
         OpenQASM,
@@ -22,12 +28,21 @@ struct Node {
         CregDecl, 
         // tok:qreg_name, qreg_size
         QregDecl, 
-        // reference of a qbit or whole qreg
+        // reference of a bit or whole reg
         // actually, tok_index==left here
-        // tok:qreg_name, (index or npos)
+        // tok:reg_name, (index or npos)
         QregRef, 
-        // QregDecl, npos
+        CregRef, 
+        // a list of register reference
+        // extra index, npos
+        QregRefList, 
+        CregRefList, 
+        // Qregref, npos
         Reset, 
+        // Qregref, Cregref
+        Measure, 
+        // extra_index, npos
+        Barrier, 
     };
     // convert Node::Kind into std::stringview
     [[nodiscard]] static constexpr std::string_view kind_name(Kind kind) noexcept {
@@ -36,10 +51,15 @@ struct Node {
             case Kind::Reset:       return "Reset";
             case Kind::Program:     return "Program";
             case Kind::Include:     return "Include";
+            case Kind::Measure:     return "Measure";
+            case Kind::Barrier:     return "Barrier";
             case Kind::QregRef:     return "QregRef";
+            case Kind::CregRef:     return "CregRef";
             case Kind::OpenQASM:    return "OpenQASM";
             case Kind::CregDecl:    return "CregDecl";
             case Kind::QregDecl:    return "QregDecl";
+            case Kind::QregRefList: return "QregRefList";
+            case Kind::CregRefList: return "CregRefList";
         }
         return "?";
     }
@@ -69,6 +89,37 @@ private:
     // extra childs list for three or more childs
     std::vector<Extra> extras;
 
+    // aid functions
+    [[nodiscard]] static std::string format_extra(const Extra& extra) {
+        std::string result = "[";
+        for (size_t i = 0; i < extra.size(); ++i) {
+            if (i > 0) result += ", ";
+            result += std::to_string(extra[i]);
+        }
+        return result + "]";
+    }
+    [[nodiscard]] static std::string format_tok(size_t tok_index) {
+        if (tok_index == npos) return "tok=-";
+        std::string_view text = (*tokman)[tok_index].text;
+        return to_str("tok=", std::to_string(tok_index), " [", text, "]");
+    }
+    [[nodiscard]] static std::string format_num(size_t value) {
+        return (value == npos) ? std::string("npos") : std::to_string(value);
+    }
+    [[nodiscard]] std::string node_info(const Node& node) const {
+        switch (node.kind) {
+            case Node::Kind::Program:
+            case Node::Kind::Barrier:
+                if (node.left == npos) return "";
+                return "Childs=" + format_extra(this->list(node.left));
+            case Node::Kind::OpenQASM:
+                if (node.left == npos) return "";
+                return to_str("Version=", (*tokman)[node.left].text);
+            default:
+                return "";
+        }
+    }
+
 public:
     inline constexpr AST() noexcept = default;
 
@@ -95,52 +146,47 @@ public:
         return extras[index];
     }
     
-    // print AST
-    inline void dump(std::ostream& os) const {
-        auto num = [](size_t v) { 
-            return ((v == npos) ? std::string("npos") : std::to_string(v)); 
-        };
-        std::array<size_t, 5> width = {};
-        std::vector<std::array<std::string, 6>> rows;
-        for (size_t i = 0; i < nodes.size(); ++i) {
-            const Node& node = nodes[i];
-            std::array<std::string, 6> row;
-            row[0] = to_str("#", std::to_string(i));
-            row[1] = std::string(Node::kind_name(node.kind));
-            row[2] = (node.tok_index == npos) ? std::string("tok=-")
-                : to_str("tok=", std::to_string(node.tok_index), " [", (*tokman)[node.tok_index].text, "]");
-            row[3] = "left="  + num(node.left);
-            row[4] = "right=" + num(node.right);
-            // 補充說明
-            std::ostringstream info;
-            switch (node.kind) {
-                case Node::Kind::Program:
-                    if (node.left != npos) {
-                        info << "Childs=[";
-                        const Extra& extra = this->list(node.left);
-                        for (size_t j = 0; j < extra.size(); ++j) {
-                            if (j) info << ", ";
-                            info << extra[j];
-                        }
-                        info << "]";
-                    }
-                    break;
-                case Node::Kind::OpenQASM:
-                    if (node.left != npos) info << "Version=" << (*tokman)[node.left].text;
-                    break;
-                default: break;
-            }
-            row[5] = info.str();
-            for (size_t c = 0; c < 5; ++c) width[c] = std::max(width[c], row[c].size());
+    friend inline std::ostream& operator << (std::ostream& os, const AST& ast) {
+        struct Row { std::string id, kind, tok, left, right, info; };
+        struct Width { size_t id = 0, kind = 0, tok = 0, left = 0, right = 0; } width;
+        std::vector<Row> rows;
+        for (size_t i = 0; i < ast.nodes.size(); ++i) {
+            const Node& node = ast.nodes[i];
+            Row row;
+            row.id    = "#" + std::to_string(i);
+            row.kind  = std::string(Node::kind_name(node.kind));
+            row.tok   = format_tok(node.tok_index);
+            row.left  = "left="  + format_num(node.left);
+            row.right = "right=" + format_num(node.right);
+            row.info  = ast.node_info(node);
+            width.id    = std::max(width.id,    row.id.size());
+            width.kind  = std::max(width.kind,  row.kind.size());
+            width.tok   = std::max(width.tok,   row.tok.size());
+            width.left  = std::max(width.left,  row.left.size());
+            width.right = std::max(width.right, row.right.size());
             rows.push_back(std::move(row));
         }
         std::ios_base::fmtflags flags(os.flags());
+        const size_t gap = 2;
         os << std::left;
-        for (const auto& row : rows) {
-            for (size_t c = 0; c < 5; ++c) os << std::setw(width[c] + 2) << row[c];
-            os << row[5] << '\n';
+        for (const Row& row : rows) {
+            os << std::setw(width.id    + gap) << row.id
+               << std::setw(width.kind  + gap) << row.kind
+               << std::setw(width.tok   + gap) << row.tok
+               << std::setw(width.left  + gap) << row.left
+               << std::setw(width.right + gap) << row.right
+               << row.info << '\n';
+        }
+        // extras
+        if (!ast.extras.empty()) {
+            const size_t idx_width = std::to_string(ast.extras.size() - 1).length();
+            os << "\nextras:\n";
+            for (size_t i = 0; i < ast.extras.size(); ++i) {
+                os << "  $" << std::setw(idx_width) << i << " = " << format_extra(ast.extras[i]) << '\n';
+            }
         }
         os.flags(flags);
+        return os;
     }
 };
 

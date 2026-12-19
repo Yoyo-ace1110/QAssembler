@@ -61,11 +61,10 @@ int main(int argc, char* argv[]) {
         std::cout << "File " << srcman->get_path(i) << ": ";
         std::cout << srcman->get_file(i).length() << " characters\n";
     }
-    std::cout << "----- ErrorManager -----\n" << (*errman);
     std::cout << "----- TokenManager -----\n" << (*tokman);
-    std::cout << "----- AST -----\n";
-    ast.dump(std::cout);
-
+    std::cout << "----- ErrorManager -----\n" << (*errman);
+    std::cout << "----- AST -----\n" << ast;
 }
 
 // g++ main.cpp -o main.exe -O3 -Wall -Wextra -g3 -std=c++20 -static -static-libgcc -static-libstdc++
+// param list, gate, if, opaque, gate decl

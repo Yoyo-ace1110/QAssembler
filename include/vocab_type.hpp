@@ -169,9 +169,8 @@ struct Error {
         size_t line_num_width = std::to_string(end_coord.row).length();
         std::string padding(line_num_width, ' ');
         // print error message
-        os << "In " << begin_coord.filepath() << ": ";
-        os << (error.level == Error::Level::Warning ? "warning" : "error");
-        os << ": " << error.message << '\n';
+        bool is_warning = (error.level == Error::Level::Warning);
+        os << begin_coord << ": " << (is_warning ? "warning" : "error") << ": " << error.message << '\n';
         // print source code and '^' tags
         for (size_t line = begin_coord.row; line <= end_coord.row; ++line) {
             // print source code
