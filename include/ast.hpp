@@ -36,19 +36,54 @@ struct Node {
         // a list of register reference
         // extra index, npos
         QregRefList, 
-        CregRefList, 
         // Qregref, npos
         Reset, 
         // Qregref, Cregref
         Measure, 
-        // extra_index, npos
+        // QregRefList, npos
         Barrier, 
+        // expression leafs
+        // npos, npos
+        Pi, 
+        Ident, 
+        Number, 
+        // expression unary op
+        // expression, npos
+        Neg, 
+        Sin, 
+        Cos, 
+        Tan, 
+        Ln, 
+        Exp, 
+        Sqrt, 
+        // expression binary op
+        // expression, expression
+        Add, 
+        Sub, 
+        Mul, 
+        Div, 
+        Power, 
     };
     // convert Node::Kind into std::stringview
     [[nodiscard]] static constexpr std::string_view kind_name(Kind kind) noexcept {
         switch (kind) {
+            case Kind::Pi:          return "Pi";
+            case Kind::Ln:          return "Ln";
+            case Kind::Neg:         return "Neg";
+            case Kind::Sin:         return "Sin";
+            case Kind::Cos:         return "Cos";
+            case Kind::Tan:         return "Tan";
+            case Kind::Exp:         return "Exp";
+            case Kind::Add:         return "Add";
+            case Kind::Sub:         return "Sub";
+            case Kind::Mul:         return "Mul";
+            case Kind::Div:         return "Div";
             case Kind::None:        return "None";
+            case Kind::Sqrt:        return "Sqrt";
             case Kind::Reset:       return "Reset";
+            case Kind::Power:       return "Power";
+            case Kind::Ident:       return "Ident";
+            case Kind::Number:      return "Number";
             case Kind::Program:     return "Program";
             case Kind::Include:     return "Include";
             case Kind::Measure:     return "Measure";
@@ -59,7 +94,6 @@ struct Node {
             case Kind::CregDecl:    return "CregDecl";
             case Kind::QregDecl:    return "QregDecl";
             case Kind::QregRefList: return "QregRefList";
-            case Kind::CregRefList: return "CregRefList";
         }
         return "?";
     }
@@ -73,6 +107,28 @@ struct Node {
     // extra is an array storing more than two childs' index
     // those meanings depend on the kind of the token
     size_t left = npos, right = npos;
+
+    // aid functions
+    static constexpr Kind exp_leaf_kind(Token::Kind kind) noexcept {
+        switch (kind) {
+            case Token::Kind::Const_pi:   return Node::Kind::Pi;
+            case Token::Kind::nnInteger:  return Node::Kind::Number;
+            case Token::Kind::RealNumber: return Node::Kind::Number;
+            case Token::Kind::Identifier: return Node::Kind::Ident;
+            default:                      return Kind::None;
+        }
+    }
+    static constexpr Kind exp_func_kind(Token::Kind kind) noexcept {
+        switch (kind) {
+            case Token::Kind::Func_ln:   return Kind::Ln;
+            case Token::Kind::Func_sin:  return Kind::Sin;
+            case Token::Kind::Func_cos:  return Kind::Cos;
+            case Token::Kind::Func_tan:  return Kind::Tan;
+            case Token::Kind::Func_exp:  return Kind::Exp;
+            case Token::Kind::Func_sqrt: return Kind::Sqrt;
+            default:                     return Kind::None;
+        }
+    }
 };
 
 class AST {
@@ -109,7 +165,7 @@ private:
     [[nodiscard]] std::string node_info(const Node& node) const {
         switch (node.kind) {
             case Node::Kind::Program:
-            case Node::Kind::Barrier:
+            case Node::Kind::QregRefList:
                 if (node.left == npos) return "";
                 return "Childs=" + format_extra(this->list(node.left));
             case Node::Kind::OpenQASM:

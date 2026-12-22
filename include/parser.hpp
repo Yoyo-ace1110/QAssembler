@@ -6,6 +6,8 @@
 #include"vocab_type.hpp"
 #include"ast.hpp"
 
+namespace { inline constexpr std::uint8_t neg_prec = 3; }
+
 class Parser {
 private:
     // panic mode: once error occurs, this will be true
@@ -15,7 +17,27 @@ private:
     // use a finger to point at current token
     size_t finger = npos;
     SrcFile* file = nullptr;
-    using ChildPair = std::pair<size_t, size_t>;
+
+    // information of every operators
+    // including precedence, kind, and right_assoc
+    // kind: the kind of operator: "+", "-", "*", "/", "^", negative("-")
+    // right_assoc: whether the operator associate with right operand first
+    // precedence: the operator whose precedence is greater associate with operand first
+    struct [[nodiscard]] OpInfo {
+        std::uint8_t precedence = 0;
+        Node::Kind kind = Node::Kind::None; 
+        bool right_assoc = false;
+    };
+    static constexpr OpInfo binary_op(Token::Kind kind) {
+        switch (kind) {
+            case Token::Kind::Plus:   return {1, Node::Kind::Add,   false};
+            case Token::Kind::Minus:  return {1, Node::Kind::Sub,   false};
+            case Token::Kind::Times:  return {2, Node::Kind::Mul,   false};
+            case Token::Kind::Devide: return {2, Node::Kind::Div,   false};
+            case Token::Kind::Power:  return {4, Node::Kind::Power, true };
+            default: return {0, Node::Kind::None,  false}; // not an operator
+        }
+    }
 
     // get token tokman[finger+offset]
     inline const Token& token(size_t offset = 0) const {
@@ -41,15 +63,17 @@ private:
 
     // parse a bit or whole reg
     inline size_t expected_ref(Node::Kind kind) {
-        size_t right = npos;
-        size_t tok_index = finger;
+        if (panic) return npos;
+        size_t right = npos, tok_index = finger;
         bool is_qref = (kind == Node::Kind::QregRef);
         bool is_cref = (kind == Node::Kind::CregRef);
         if (!is_qref && !is_cref) [[unlikely]] {
             std::string msg = "In expected_ref: Node::Kind must be ";
             throw std::invalid_argument(to_str(msg, "CregRef or QregRef"));
         }
+        // a Identifier is required
         size_t left = this->expected(Token::Kind::Identifier);
+        // it may be only a bit (if "[" appears)
         if (this->token().kind == Token::Kind::LeftBracket) {
             ++finger;
             right = this->expected(Token::Kind::nnInteger);
@@ -60,16 +84,95 @@ private:
 
     // parse a list of qbit or whole qreg
     inline size_t expected_qref_list() {
+        if (panic) return npos;
+        size_t tok_index = finger;
         // ensure there are at least one ref in extra
-        size_t first = this->expected_ref(Node::Kind::QregRef);
-        Extra extra = {first};
+        Extra extra = {this->expected_ref(Node::Kind::QregRef)};
         // try to scan for more ref
         // loop(scan "," and a ref)
-        while (this->token().kind == Token::Kind::Comma) {
+        while (!panic && this->token().kind == Token::Kind::Comma) {
             ++finger;
             extra.push_back(this->expected_ref(Node::Kind::QregRef));
         }
-        return ASTptr->add_list(std::move(extra));
+        size_t left = ASTptr->add_list(std::move(extra));
+        return ASTptr->add_node(Node::Kind::QregRefList, tok_index, left);
+    }
+
+    // parse a expression (as a classical parameter input)
+    inline size_t expected_expression(std::uint8_t min_prec = 1) {
+        size_t left = npos;
+        size_t right = npos;
+        if (panic) return npos;
+        // how does this function work?
+        // find out the left operand first, then see #Second
+        switch (this->token().kind) {
+            // strip "()" and call this function again
+            case Token::Kind::LeftParen: {
+                ++finger;
+                size_t inner = this->expected_expression();
+                this->expected(Token::Kind::RightParen);
+                left = inner;
+                break;
+            }
+            // negative meaning of "-"
+            case Token::Kind::Minus: {
+                size_t tok_index = finger++;
+                size_t operand = this->expected_expression(neg_prec);
+                left = ASTptr->add_node(Node::Kind::Neg, tok_index, operand);
+                break;
+            }
+            // leafs
+            case Token::Kind::Const_pi:  
+            case Token::Kind::nnInteger: 
+            case Token::Kind::RealNumber:
+            case Token::Kind::Identifier: {
+                // the evaluation order of arguments was not specified
+                Node::Kind kind = Node::exp_leaf_kind(this->token().kind);
+                left = ASTptr->add_node(kind, finger++);
+                break;
+            }
+            // functions
+            case Token::Kind::Func_ln:
+            case Token::Kind::Func_sin:
+            case Token::Kind::Func_cos:
+            case Token::Kind::Func_tan:
+            case Token::Kind::Func_exp:
+            case Token::Kind::Func_sqrt: {
+                Node::Kind kind = Node::exp_func_kind(this->token().kind);
+                size_t tok_index = finger++;
+                this->expected(Token::Kind::LeftParen);
+                left = this->expected_expression();
+                this->expected(Token::Kind::RightParen);
+                left = ASTptr->add_node(kind, tok_index, left);
+                break;
+            }
+            // record error and return
+            default: {
+                constexpr std::string_view msg = "expected expression, got ";
+                std::string_view got = Token::kind_name(this->token().kind);
+                errman->emplace_back(this->token(), to_str(msg, got));
+                panic = true;
+                return npos;
+            }
+        }
+        // #Second: try to associate with the binary operator on the right, and recursive
+        // call again to check if there is another binary operator with greater precedence
+        while (!panic) {
+            // find out the current operator
+            OpInfo op = binary_op(this->token().kind);
+            // not a binary operator or low precedence -> expression ended
+            if (op.kind == Node::Kind::None || op.precedence < min_prec) break;
+            // move to right operand
+            size_t tok_index = finger++;
+            // calculate next precedence in advance
+            std::uint8_t next_min = op.precedence;
+            next_min += static_cast<std::uint8_t>(!op.right_assoc);
+            // get the right operand recursively
+            right = this->expected_expression(next_min);
+            // glue (left, binary op, right)
+            left = ASTptr->add_node(op.kind, tok_index, left, right);
+        }
+        return left;
     }
 
     // report error for a unknown token and skip it
