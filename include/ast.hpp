@@ -63,6 +63,11 @@ struct Node {
         Mul, 
         Div, 
         Power, 
+        // expression(parameter) list
+        // extra, npos
+        ExprList, 
+        // ExprList, QRegRefList
+        GateCall, 
     };
     // convert Node::Kind into std::stringview
     [[nodiscard]] static constexpr std::string_view kind_name(Kind kind) noexcept {
@@ -93,6 +98,8 @@ struct Node {
             case Kind::OpenQASM:    return "OpenQASM";
             case Kind::CregDecl:    return "CregDecl";
             case Kind::QregDecl:    return "QregDecl";
+            case Kind::ExprList:    return "ExprList";
+            case Kind::GateCall:    return "GateCall";
             case Kind::QregRefList: return "QregRefList";
         }
         return "?";

@@ -67,4 +67,4 @@ int main(int argc, char* argv[]) {
 }
 
 // g++ main.cpp -o main.exe -O3 -Wall -Wextra -g3 -std=c++20 -static -static-libgcc -static-libstdc++
-// param list, gate, if, opaque, gate decl
+// if, opaque, gate decl

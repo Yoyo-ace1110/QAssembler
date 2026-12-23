@@ -6,8 +6,6 @@
 #include"vocab_type.hpp"
 #include"ast.hpp"
 
-namespace { inline constexpr std::uint8_t neg_prec = 3; }
-
 class Parser {
 private:
     // panic mode: once error occurs, this will be true
@@ -28,6 +26,8 @@ private:
         Node::Kind kind = Node::Kind::None; 
         bool right_assoc = false;
     };
+    static constexpr std::uint8_t neg_prec = 3;
+    static constexpr size_t max_expression_depth = 256;
     static constexpr OpInfo binary_op(Token::Kind kind) {
         switch (kind) {
             case Token::Kind::Plus:   return {1, Node::Kind::Add,   false};
@@ -99,17 +99,24 @@ private:
     }
 
     // parse a expression (as a classical parameter input)
-    inline size_t expected_expression(std::uint8_t min_prec = 1) {
+    inline size_t expected_expression(std::uint8_t min_prec = 1, size_t depth = 0) {
         size_t left = npos;
         size_t right = npos;
         if (panic) return npos;
+        // limit the depth of recursive
+        if (depth >= max_expression_depth) [[unlikely]] {
+            std::string msg = "expression is nested too deeply";
+            errman->emplace_back(this->token(), msg, Error::Level::Warning);
+            panic = true;
+            return npos;
+        }
         // how does this function work?
         // find out the left operand first, then see #Second
         switch (this->token().kind) {
             // strip "()" and call this function again
             case Token::Kind::LeftParen: {
                 ++finger;
-                size_t inner = this->expected_expression();
+                size_t inner = this->expected_expression(1, depth+1);
                 this->expected(Token::Kind::RightParen);
                 left = inner;
                 break;
@@ -117,7 +124,7 @@ private:
             // negative meaning of "-"
             case Token::Kind::Minus: {
                 size_t tok_index = finger++;
-                size_t operand = this->expected_expression(neg_prec);
+                size_t operand = this->expected_expression(neg_prec, depth+1);
                 left = ASTptr->add_node(Node::Kind::Neg, tok_index, operand);
                 break;
             }
@@ -141,7 +148,7 @@ private:
                 Node::Kind kind = Node::exp_func_kind(this->token().kind);
                 size_t tok_index = finger++;
                 this->expected(Token::Kind::LeftParen);
-                left = this->expected_expression();
+                left = this->expected_expression(1, depth+1);
                 this->expected(Token::Kind::RightParen);
                 left = ASTptr->add_node(kind, tok_index, left);
                 break;
@@ -168,11 +175,40 @@ private:
             std::uint8_t next_min = op.precedence;
             next_min += static_cast<std::uint8_t>(!op.right_assoc);
             // get the right operand recursively
-            right = this->expected_expression(next_min);
+            right = this->expected_expression(next_min, depth+1);
             // glue (left, binary op, right)
             left = ASTptr->add_node(op.kind, tok_index, left, right);
         }
         return left;
+    }
+
+    // parse a list of expression, may be empty ("" or "()")
+    inline size_t expected_exprssion_list() {
+        Extra extra;
+        if (panic) return npos;
+        size_t left = npos, tok_index = finger;
+        Node::Kind kind = Node::Kind::ExprList;
+        // empty expression list without any paren
+        if (this->token().kind != Token::Kind::LeftParen) {
+            left = ASTptr->add_list(extra);
+            return ASTptr->add_node(kind, tok_index, left);
+        }
+        ++finger;
+        // empty expression list with a pair of paren
+        if (this->token().kind == Token::Kind::RightParen) {
+            left = ASTptr->add_list(extra);
+            return ASTptr->add_node(kind, tok_index, left);
+        }
+        // first expression (required)
+        extra.push_back(this->expected_expression());
+        // loop { parse ", expression" }
+        while (this->token().kind == Token::Kind::Comma) {
+            ++finger;
+            extra.push_back(this->expected_expression());
+        }
+        // right paran at the end
+        this->expected(Token::Kind::RightParen);
+        return ASTptr->add_node(kind, tok_index, ASTptr->add_list(extra));
     }
 
     // report error for a unknown token and skip it
@@ -308,6 +344,14 @@ public:
                 left = this->expected_qref_list();
                 this->expected(Token::Kind::Semicolon);
                 top_extra.push_back(ASTptr->add_node(Node::Kind::Barrier, tok_index, left));
+                continue;
+            }
+            if (this->token().kind == Token::Kind::Identifier) {
+                tok_index = finger++;
+                left  = this->expected_exprssion_list();
+                right = this->expected_qref_list();
+                this->expected(Token::Kind::Semicolon);
+                top_extra.push_back(ASTptr->add_node(Node::Kind::GateCall, tok_index, left, right));
                 continue;
             }
             // skip unknown token and report error
