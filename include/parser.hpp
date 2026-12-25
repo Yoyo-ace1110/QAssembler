@@ -68,7 +68,7 @@ private:
         bool is_qref = (kind == Node::Kind::QregRef);
         bool is_cref = (kind == Node::Kind::CregRef);
         if (!is_qref && !is_cref) [[unlikely]] {
-            std::string msg = "In expected_ref: Node::Kind must be ";
+            constexpr std::string_view msg = "In expected_ref: Node::Kind must be ";
             throw std::invalid_argument(to_str(msg, "CregRef or QregRef"));
         }
         // a Identifier is required
@@ -217,6 +217,47 @@ private:
         return ASTptr->add_node(kind, tok_index, ASTptr->add_list(extra));
     }
 
+    // quantum operations (qop)
+    // include gate call, measure, and reset
+    inline size_t parse_reset() {
+        size_t tok_index = finger++;
+        size_t left = this->expected_ref(Node::Kind::QregRef);
+        this->expected(Token::Kind::Semicolon);
+        return ASTptr->add_node(Node::Kind::Reset, tok_index, left);
+    }
+    inline size_t parse_measure() {
+        size_t tok_index = finger++;
+        size_t left  = this->expected_ref(Node::Kind::QregRef);
+        this->expected(Token::Kind::Arrow);
+        size_t right = this->expected_ref(Node::Kind::CregRef);
+        this->expected(Token::Kind::Semicolon);
+        return ASTptr->add_node(Node::Kind::Measure, tok_index, left, right);
+    }
+    inline size_t parse_gate_call() {
+        size_t tok_index = finger++;
+        size_t left  = this->expected_exprssion_list();
+        size_t right = this->expected_qref_list();
+        this->expected(Token::Kind::Semicolon);
+        return ASTptr->add_node(Node::Kind::GateCall, tok_index, left, right);
+    }
+
+    // handle qop using the three functions above
+    inline size_t expected_qop() {
+        if (panic) return npos;
+        switch (this->token().kind) {
+            case Token::Kind::Reset:      return this->parse_reset();
+            case Token::Kind::Measure:    return this->parse_measure();
+            case Token::Kind::Identifier: return this->parse_gate_call();
+            default: {
+                constexpr std::string_view msg = "expected quantum operation (qop), got ";
+                std::string_view got = Token::kind_name(this->token().kind);
+                errman->emplace_back(this->token(), to_str(msg, got));
+                panic = true;
+                return npos;
+            }
+        }
+    }
+
     // report error for a unknown token and skip it
     inline void handle_unknown() {
         std::string_view kind = Token::kind_name(this->token().kind);
@@ -330,19 +371,11 @@ public:
                 continue;
             }
             if (this->token().kind == Token::Kind::Reset) {
-                tok_index = finger++;
-                left = this->expected_ref(Node::Kind::QregRef);
-                this->expected(Token::Kind::Semicolon);
-                top_extra.push_back(ASTptr->add_node(Node::Kind::Reset, tok_index, left));
+                top_extra.push_back(this->expected_qop());
                 continue;
             }
             if (this->token().kind == Token::Kind::Measure) {
-                tok_index = finger++;
-                left  = this->expected_ref(Node::Kind::QregRef);
-                this->expected(Token::Kind::Arrow);
-                right = this->expected_ref(Node::Kind::CregRef);
-                this->expected(Token::Kind::Semicolon);
-                top_extra.push_back(ASTptr->add_node(Node::Kind::Measure, tok_index, left, right));
+                top_extra.push_back(this->expected_qop());
                 continue;
             }
             if (this->token().kind == Token::Kind::Barrier) {
@@ -353,11 +386,20 @@ public:
                 continue;
             }
             if (this->token().kind == Token::Kind::Identifier) {
+                top_extra.push_back(this->expected_qop());
+                continue;
+            }
+            if (this->token().kind == Token::Kind::If) {
                 tok_index = finger++;
-                left  = this->expected_exprssion_list();
-                right = this->expected_qref_list();
-                this->expected(Token::Kind::Semicolon);
-                top_extra.push_back(ASTptr->add_node(Node::Kind::GateCall, tok_index, left, right));
+                this->expected(Token::Kind::LeftParen);
+                size_t condition_index = finger;
+                size_t creg = this->expected(Token::Kind::Identifier);
+                this->expected(Token::Kind::Equal);
+                size_t value = this->expected(Token::Kind::nnInteger);
+                this->expected(Token::Kind::RightParen);
+                right = this->expected_qop();
+                left  = ASTptr->add_node(Node::Kind::Condition, condition_index, creg, value);
+                top_extra.push_back(ASTptr->add_node(Node::Kind::If, tok_index, left, right));
                 continue;
             }
             // skip unknown token and report error

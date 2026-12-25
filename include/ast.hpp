@@ -68,10 +68,16 @@ struct Node {
         ExprList, 
         // ExprList, QRegRefList
         GateCall, 
+        // Condition (creg_name==nnInterger)
+        // tok: creg_name, tok: nnInterger
+        Condition, 
+        // Condition, qop (Reset, Measure, or GateCall)
+        If, 
     };
     // convert Node::Kind into std::stringview
     [[nodiscard]] static constexpr std::string_view kind_name(Kind kind) noexcept {
         switch (kind) {
+            case Kind::If:          return "If";
             case Kind::Pi:          return "Pi";
             case Kind::Ln:          return "Ln";
             case Kind::Neg:         return "Neg";
@@ -100,6 +106,7 @@ struct Node {
             case Kind::QregDecl:    return "QregDecl";
             case Kind::ExprList:    return "ExprList";
             case Kind::GateCall:    return "GateCall";
+            case Kind::Condition:   return "Condition";
             case Kind::QregRefList: return "QregRefList";
         }
         return "?";
