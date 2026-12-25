@@ -195,4 +195,95 @@ extras:
   $18 = []
   $19 = [73]
   $20 = [0, 1, 2, 3, 4, 5, 9, 14, 19, 21, 25, 30, 36, 49, 56, 62, 65, 71, 77, 80, 83, 86, 87]
+
+----- AST tree -----
+Program  #88
+  OpenQASM 2.0  #0
+  Include "qelib1.inc"  #1
+  QregDecl q[3]  #2
+  QregDecl ancilla[1]  #3
+  CregDecl c[3]  #4
+  CregDecl flag[1]  #5
+  GateCall h  #9
+    ExprList  #6
+    QregRefList  #8
+      QregRef q[0]  #7
+  GateCall cx  #14
+    ExprList  #10
+    QregRefList  #13
+      QregRef q[0]  #11
+      QregRef q[1]  #12
+  GateCall cx  #19
+    ExprList  #15
+    QregRefList  #18
+      QregRef q[1]  #16
+      QregRef q[2]  #17
+  Reset  #21
+    QregRef ancilla[0]  #20
+  GateCall h  #25
+    ExprList  #22
+    QregRefList  #24
+      QregRef ancilla[0]  #23
+  GateCall cx  #30
+    ExprList  #26
+    QregRefList  #29
+      QregRef ancilla[0]  #27
+      QregRef q[2]  #28
+  Barrier  #36
+    QregRefList  #35
+      QregRef q[0]  #31
+      QregRef q[1]  #32
+      QregRef q[2]  #33
+      QregRef ancilla[0]  #34
+  GateCall rz  #49
+    ExprList  #46
+      Add  #45
+        Div  #41
+          Mul  #39
+            Number 2  #37
+            Pi  #38
+          Number 3  #40
+        Div  #44
+          Pi  #42
+          Number 6  #43
+    QregRefList  #48
+      QregRef q[0]  #47
+  GateCall rx  #56
+    ExprList  #53
+      Div  #52
+        Pi  #50
+        Number 4  #51
+    QregRefList  #55
+      QregRef q[1]  #54
+  Barrier  #62
+    QregRefList  #61
+      QregRef q[0]  #57
+      QregRef q[1]  #58
+      QregRef q[2]  #59
+      QregRef ancilla[0]  #60
+  Measure  #65
+    QregRef ancilla[0]  #63
+    CregRef flag[0]  #64
+  If  #71
+    Condition flag == flag  #70
+    GateCall x  #69
+      ExprList  #66
+      QregRefList  #68
+        QregRef q[0]  #67
+  If  #77
+    Condition flag == flag  #76
+    GateCall z  #75
+      ExprList  #72
+      QregRefList  #74
+        QregRef q[2]  #73
+  Measure  #80
+    QregRef q[0]  #78
+    CregRef c[0]  #79
+  Measure  #83
+    QregRef q[1]  #81
+    CregRef c[1]  #82
+  Measure  #86
+    QregRef q[2]  #84
+    CregRef c[2]  #85
+  CregDecl d[npos]  #87
 ```

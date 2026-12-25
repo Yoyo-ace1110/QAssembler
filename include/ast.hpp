@@ -189,6 +189,74 @@ private:
                 return "";
         }
     }
+    
+    [[nodiscard]] static std::string tok_text(size_t tok_index) {
+        if (tok_index == npos) return "?";
+        return std::string((*tokman)[tok_index].text);
+    }
+    // push the children (node indices) of a node in source order
+    inline void collect_children(const Node& node, std::vector<size_t>& out) const {
+        using Kind = Node::Kind;
+        auto add = [&out](size_t index) { if (index != npos) out.push_back(index); };
+        switch (node.kind) {
+            // lists: the children are stored in extras
+            case Kind::Program:
+            case Kind::QregRefList:
+            case Kind::ExprList:
+                if (node.left != npos) {
+                    for (size_t child : this->list(node.left)) add(child);
+                }
+                break;
+            // one child
+            case Kind::Reset:
+            case Kind::Barrier:
+            case Kind::Neg: case Kind::Sin: case Kind::Cos: case Kind::Tan:
+            case Kind::Ln:  case Kind::Exp: case Kind::Sqrt:
+                add(node.left);
+                break;
+            // two children
+            case Kind::Measure:
+            case Kind::GateCall:
+            case Kind::If:
+            case Kind::Add: case Kind::Sub: case Kind::Mul: case Kind::Div: case Kind::Power:
+                add(node.left);
+                add(node.right);
+                break;
+            // leaves, or the fields are tokens / numbers
+            default: break;
+        }
+    }
+    [[nodiscard]] std::string node_label(size_t index) const {
+        const Node& node = nodes[index];
+        std::string label(Node::kind_name(node.kind));
+        switch (node.kind) {
+            case Node::Kind::OpenQASM:
+                label += " " + tok_text(node.left);
+                break;
+            case Node::Kind::Include:
+                label += " \"" + tok_text(node.left) + "\"";
+                break;
+            case Node::Kind::QregDecl:
+            case Node::Kind::CregDecl:
+                label += " " + tok_text(node.left) + "[" + format_num(node.right) + "]";
+                break;
+            case Node::Kind::QregRef:
+            case Node::Kind::CregRef:
+                label += " " + tok_text(node.tok_index);
+                if (node.right != npos) label += "[" + tok_text(node.right) + "]";
+                break;
+            case Node::Kind::Condition:
+                label += " " + tok_text(node.tok_index) + " == " + tok_text(node.left);
+                break;
+            case Node::Kind::GateCall:
+            case Node::Kind::Number:
+            case Node::Kind::Ident:
+                label += " " + tok_text(node.tok_index);
+                break;
+            default: break;
+        }
+        return label + "  #" + std::to_string(index);
+    }
 
 public:
     inline constexpr AST() noexcept = default;
@@ -216,6 +284,29 @@ public:
         return extras[index];
     }
     
+    inline void tree(std::ostream& os, size_t root) const {
+        if (root >= nodes.size()) return;
+        std::vector<std::pair<size_t, size_t>> stack = {{root, 0}};    // (node, depth)
+        std::vector<size_t> children;
+        while (!stack.empty()) {
+            auto [index, depth] = stack.back();
+            stack.pop_back();
+            os << std::string(depth * 2, ' ') << this->node_label(index) << '\n';
+            children.clear();
+            this->collect_children(nodes[index], children);
+            // pushed in reverse order, so that the first child is printed first
+            for (auto it = children.rbegin(); it != children.rend(); ++it) {
+                stack.emplace_back(*it, depth + 1);
+            }
+        }
+    }
+    // print every file: each file has its own Program node
+    inline void tree(std::ostream& os) const {
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            if (nodes[i].kind == Node::Kind::Program) this->tree(os, i);
+        }
+    }
+
     friend inline std::ostream& operator << (std::ostream& os, const AST& ast) {
         struct Row { std::string id, kind, tok, left, right, info; };
         struct Width { size_t id = 0, kind = 0, tok = 0, left = 0, right = 0; } width;

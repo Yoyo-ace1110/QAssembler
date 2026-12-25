@@ -64,7 +64,9 @@ int main(int argc, char* argv[]) {
     std::cout << "----- TokenManager -----\n" << (*tokman);
     std::cout << "----- ErrorManager -----\n" << (*errman);
     std::cout << "----- AST -----\n" << ast;
+    std::cout << "\n----- AST tree -----\n";
+    ast.tree(std::cout);
 }
 
 // g++ main.cpp -o main.exe -O3 -Wall -Wextra -g3 -std=c++20 -static -static-libgcc -static-libstdc++
-// if, opaque, gate decl
+// opaque, gate decl

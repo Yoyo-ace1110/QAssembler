@@ -28,7 +28,7 @@ private:
     };
     static constexpr std::uint8_t neg_prec = 3;
     static constexpr size_t max_expression_depth = 256;
-    static constexpr OpInfo binary_op(Token::Kind kind) {
+    [[nodiscard]] static constexpr OpInfo binary_op(Token::Kind kind) {
         switch (kind) {
             case Token::Kind::Plus:   return {1, Node::Kind::Add,   false};
             case Token::Kind::Minus:  return {1, Node::Kind::Sub,   false};
@@ -40,7 +40,7 @@ private:
     }
 
     // get token tokman[finger+offset]
-    inline const Token& token(size_t offset = 0) const {
+    [[nodiscard]] inline const Token& token(size_t offset = 0) const {
         return (*tokman)[finger+offset];
     }
     
