@@ -39,19 +39,32 @@ private:
         }
     }
 
-    // get token tokman[finger+offset]
-    [[nodiscard]] inline const Token& token(size_t offset = 0) const {
-        return (*tokman)[finger+offset];
+    // get token tokman[finger-1] if finger is not zero
+    [[nodiscard]] inline const Token& last_token() const {
+        if (finger == 0) [[unlikely]] {
+            std::string msg = "cannot call last_token() when finger == 0";
+            throw std::overflow_error(msg);
+        }
     }
     
+    // get token tokman[finger]
+    [[nodiscard]] inline const Token& token() const {
+        return (*tokman)[finger];
+    }
+    
+    // get this->kind()
+    [[nodiscard]] inline Token::Kind kind() const {
+        return this->kind();
+    }
+
     // check if token is as expected, return token index or npos if error occured
     inline size_t expected(Token::Kind kind, bool shift = true) {
         if (panic) return npos;
         size_t old_finger = finger;
         // report error if kind does not match
-        if (this->token().kind != kind) [[unlikely]] {
+        if (this->kind() != kind) [[unlikely]] {
             std::string_view kind1 = Token::kind_name(kind);
-            std::string_view kind2 = Token::kind_name(this->token().kind);
+            std::string_view kind2 = Token::kind_name(this->kind());
             std::string msg = to_str("expected ", kind1, ", got ", kind2);
             errman->emplace_back(this->token(), msg);
             panic = true;
@@ -74,7 +87,7 @@ private:
         // a Identifier is required
         size_t left = this->expected(Token::Kind::Identifier);
         // it may be only a bit (if "[" appears)
-        if (this->token().kind == Token::Kind::LeftBracket) {
+        if (this->kind() == Token::Kind::LeftBracket) {
             ++finger;
             right = this->expected(Token::Kind::nnInteger);
             this->expected(Token::Kind::RightBracket);
@@ -90,7 +103,7 @@ private:
         Extra extra = {this->expected_ref(Node::Kind::QregRef)};
         // try to scan for more ref
         // loop(scan "," and a ref)
-        while (!panic && this->token().kind == Token::Kind::Comma) {
+        while (!panic && this->kind() == Token::Kind::Comma) {
             ++finger;
             extra.push_back(this->expected_ref(Node::Kind::QregRef));
         }
@@ -112,7 +125,7 @@ private:
         }
         // how does this function work?
         // find out the left operand first, then see #Second
-        switch (this->token().kind) {
+        switch (this->kind()) {
             // strip "()" and call this function again
             case Token::Kind::LeftParen: {
                 ++finger;
@@ -134,7 +147,7 @@ private:
             case Token::Kind::RealNumber:
             case Token::Kind::Identifier: {
                 // the evaluation order of arguments was not specified
-                Node::Kind kind = Node::exp_leaf_kind(this->token().kind);
+                Node::Kind kind = Node::exp_leaf_kind(this->kind());
                 left = ASTptr->add_node(kind, finger++);
                 break;
             }
@@ -145,7 +158,7 @@ private:
             case Token::Kind::Func_tan:
             case Token::Kind::Func_exp:
             case Token::Kind::Func_sqrt: {
-                Node::Kind kind = Node::exp_func_kind(this->token().kind);
+                Node::Kind kind = Node::exp_func_kind(this->kind());
                 size_t tok_index = finger++;
                 this->expected(Token::Kind::LeftParen);
                 left = this->expected_expression(1, depth+1);
@@ -156,7 +169,7 @@ private:
             // record error and return
             default: {
                 constexpr std::string_view msg = "expected expression, got ";
-                std::string_view got = Token::kind_name(this->token().kind);
+                std::string_view got = Token::kind_name(this->kind());
                 errman->emplace_back(this->token(), to_str(msg, got));
                 panic = true;
                 return npos;
@@ -166,7 +179,7 @@ private:
         // call again to check if there is another binary operator with greater precedence
         while (!panic) {
             // find out the current operator
-            OpInfo op = binary_op(this->token().kind);
+            OpInfo op = binary_op(this->kind());
             // not a binary operator or low precedence -> expression ended
             if (op.kind == Node::Kind::None || op.precedence < min_prec) break;
             // move to right operand
@@ -189,13 +202,13 @@ private:
         size_t left = npos, tok_index = finger;
         Node::Kind kind = Node::Kind::ExprList;
         // #1: empty expression list without any paren
-        if (this->token().kind != Token::Kind::LeftParen) {
+        if (this->kind() != Token::Kind::LeftParen) {
             left = ASTptr->add_list(extra);
             return ASTptr->add_node(kind, tok_index, left);
         }
         ++finger;
         // empty expression list with a pair of paren
-        if (this->token().kind == Token::Kind::RightParen) {
+        if (this->kind() == Token::Kind::RightParen) {
             // warn for redundant paren
             std::string msg = "empty () is redundant";
             Error::Level level = Error::Level::Warning;
@@ -208,13 +221,58 @@ private:
         // first expression (required)
         extra.push_back(this->expected_expression());
         // loop { parse ", expression" }
-        while (this->token().kind == Token::Kind::Comma) {
+        while (this->kind() == Token::Kind::Comma) {
             ++finger;
             extra.push_back(this->expected_expression());
         }
         // right paran at the end
         this->expected(Token::Kind::RightParen);
         return ASTptr->add_node(kind, tok_index, ASTptr->add_list(extra));
+    }
+
+    // parse an ident list, return index of the extra
+    inline size_t expected_identifier_list() {
+        Extra extra;
+        if (panic) return npos;
+        // the first identifier is required
+        extra.push_back(this->expected(Token::Kind::Identifier));
+        // loop { parse ", identifier" }
+        while (this->kind() == Token::Kind::Comma) {
+            ++finger;
+            extra.push_back(this->expected(Token::Kind::Identifier));
+        }
+        return ASTptr->add_list(extra);
+    }
+
+    // parse two ident lists: (param1, ...) qreg1, ...
+    inline size_t expected_two_identifier_list() {
+        if (panic) return npos;
+        size_t tok_index = finger;
+        size_t left = npos, right = npos;
+        Node::Kind kind = Node::Kind::TwoIdentList;
+        // 1. param list
+        if (this->kind() != Token::Kind::LeftParen) {
+            // #1: empty param list without any paren
+            left = ASTptr->add_list(Extra());
+        } else {
+            ++finger;
+            // empty param list with a pair of paren
+            if (this->kind() == Token::Kind::RightParen) {
+                // warn for redundant paren
+                std::string msg = "empty () is redundant";
+                Error::Level level = Error::Level::Warning;
+                errman->emplace_back(this->token(), msg, level);
+                ++finger;
+                // same as #1
+                left = ASTptr->add_list(Extra());
+            }
+            left = this->expected_identifier_list();
+            this->expected(Token::Kind::RightParen);
+        }
+        // 2. qregref list
+        right = this->expected_identifier_list();
+        // 3. node: TwoIdentList
+        return ASTptr->add_node(kind, tok_index, left, right);
     }
 
     // quantum operations (qop)
@@ -244,13 +302,13 @@ private:
     // handle qop using the three functions above
     inline size_t expected_qop() {
         if (panic) return npos;
-        switch (this->token().kind) {
+        switch (this->kind()) {
             case Token::Kind::Reset:      return this->parse_reset();
             case Token::Kind::Measure:    return this->parse_measure();
             case Token::Kind::Identifier: return this->parse_gate_call();
             default: {
                 constexpr std::string_view msg = "expected quantum operation (qop), got ";
-                std::string_view got = Token::kind_name(this->token().kind);
+                std::string_view got = Token::kind_name(this->kind());
                 errman->emplace_back(this->token(), to_str(msg, got));
                 panic = true;
                 return npos;
@@ -260,7 +318,7 @@ private:
 
     // report error for a unknown token and skip it
     inline void handle_unknown() {
-        std::string_view kind = Token::kind_name(this->token().kind);
+        std::string_view kind = Token::kind_name(this->kind());
         std::string msg = to_str("Unknown token: ", kind); 
         errman->push_back(Error(this->token(), msg));
         // default: shift 1 token
@@ -272,8 +330,8 @@ private:
     inline void recover() {
         size_t depth = 0;
         if (!panic) return;
-        while (this->token().kind != Token::Kind::Eof) {
-            Token::Kind kind = this->token().kind;
+        while (this->kind() != Token::Kind::Eof) {
+            Token::Kind kind = this->kind();
             if (kind == Token::Kind::LeftBrace) {
                 ++depth;
             }
@@ -298,7 +356,7 @@ public:
         size_t program_left;
         finger = file->tok_begin;
         // loop {parse a token, add to ast}
-        while (this->token().kind != Token::Kind::Eof) {
+        while (this->kind() != Token::Kind::Eof) {
             if (panic) {
                 this->recover(); 
                 continue; 
@@ -308,37 +366,37 @@ public:
             size_t right = npos;
             size_t tok_index = npos;
             // grammer cases
-            if (this->token().kind == Token::Kind::OpenQASM) {
+            if (this->kind() == Token::Kind::OpenQASM) {
                 tok_index = finger++;
                 left = this->expected(Token::Kind::RealNumber);
                 this->expected(Token::Kind::Semicolon);
                 top_extra.push_back(ASTptr->add_node(Node::Kind::OpenQASM, tok_index, left));
                 continue;
             }
-            if (this->token().kind == Token::Kind::Include) {
+            if (this->kind() == Token::Kind::Include) {
                 tok_index = finger++;
                 left  = this->expected(Token::Kind::StringLiteral);
                 this->expected(Token::Kind::Semicolon);
                 top_extra.push_back(ASTptr->add_node(Node::Kind::Include, tok_index, left));
                 continue;
             }
-            if (this->token().kind == Token::Kind::CReg) {
+            if (this->kind() == Token::Kind::CReg) {
                 tok_index = finger++;
                 left  = this->expected(Token::Kind::Identifier);
                 this->expected(Token::Kind::LeftBracket);
                 if (this->expected(Token::Kind::nnInteger) != npos) {
                     // get creg's size
                     size_t size_of_creg = npos;
-                    std::string_view sv = this->token(-1).text;
+                    std::string_view sv = this->last_token().text;
                     bool overflow = convert_sv_to_u64(sv, size_of_creg);
                     if (overflow) [[unlikely]] {
                         std::string msg = "creg size out of range";
-                        errman->emplace_back(this->token(-1), msg);
+                        errman->emplace_back(this->last_token(), msg);
                     } else { right = size_of_creg; }
                     // warning: in case size_of_creg=0
                     if (size_of_creg == 0) [[unlikely]] {
                         std::string msg = "creg size is zero";
-                        errman->emplace_back(this->token(-1), msg, Error::Level::Warning);
+                        errman->emplace_back(this->last_token(), msg, Error::Level::Warning);
                     }
                 }
                 this->expected(Token::Kind::RightBracket);
@@ -346,23 +404,23 @@ public:
                 top_extra.push_back(ASTptr->add_node(Node::Kind::CregDecl, tok_index, left, right));
                 continue;
             }
-            if (this->token().kind == Token::Kind::QReg) {
+            if (this->kind() == Token::Kind::QReg) {
                 tok_index = finger++;
                 left = this->expected(Token::Kind::Identifier);
                 this->expected(Token::Kind::LeftBracket);
                 if (this->expected(Token::Kind::nnInteger) != npos) {
                     // get qreg's size
                     size_t size_of_qreg = npos;
-                    std::string_view sv = this->token(-1).text;
+                    std::string_view sv = this->last_token().text;
                     bool overflow = convert_sv_to_u64(sv, size_of_qreg);
                     if (overflow) [[unlikely]] {
                         std::string msg = "qreg size out of range";
-                        errman->emplace_back(this->token(-1), msg);
+                        errman->emplace_back(this->last_token(), msg);
                     } else { right = size_of_qreg; }
                     // warning: in case size_of_qreg=0
                     if (size_of_qreg == 0) [[unlikely]] {
                         std::string msg = "qreg size is zero";
-                        errman->emplace_back(this->token(-1), msg, Error::Level::Warning);
+                        errman->emplace_back(this->last_token(), msg, Error::Level::Warning);
                     }
                 }
                 this->expected(Token::Kind::RightBracket);
@@ -370,26 +428,26 @@ public:
                 top_extra.push_back(ASTptr->add_node(Node::Kind::QregDecl, tok_index, left, right));
                 continue;
             }
-            if (this->token().kind == Token::Kind::Reset) {
+            if (this->kind() == Token::Kind::Reset) {
                 top_extra.push_back(this->expected_qop());
                 continue;
             }
-            if (this->token().kind == Token::Kind::Measure) {
+            if (this->kind() == Token::Kind::Measure) {
                 top_extra.push_back(this->expected_qop());
                 continue;
             }
-            if (this->token().kind == Token::Kind::Barrier) {
+            if (this->kind() == Token::Kind::Barrier) {
                 tok_index = finger++;
                 left = this->expected_qref_list();
                 this->expected(Token::Kind::Semicolon);
                 top_extra.push_back(ASTptr->add_node(Node::Kind::Barrier, tok_index, left));
                 continue;
             }
-            if (this->token().kind == Token::Kind::Identifier) {
+            if (this->kind() == Token::Kind::Identifier) {
                 top_extra.push_back(this->expected_qop());
                 continue;
             }
-            if (this->token().kind == Token::Kind::If) {
+            if (this->kind() == Token::Kind::If) {
                 tok_index = finger++;
                 this->expected(Token::Kind::LeftParen);
                 size_t condition_index = finger;
@@ -400,6 +458,15 @@ public:
                 right = this->expected_qop();
                 left  = ASTptr->add_node(Node::Kind::Condition, condition_index, creg, value);
                 top_extra.push_back(ASTptr->add_node(Node::Kind::If, tok_index, left, right));
+                continue;
+            }
+            if (this->kind() == Token::Kind::Opaque) {
+                ++finger;
+                // tok_index is gate name
+                tok_index = this->expected(Token::Kind::Identifier);
+                left = this->expected_two_identifier_list();
+                this->expected(Token::Kind::Semicolon);
+                top_extra.push_back(ASTptr->add_node(Node::Kind::Opaque, tok_index, left));
                 continue;
             }
             // skip unknown token and report error

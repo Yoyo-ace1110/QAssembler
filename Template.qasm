@@ -39,6 +39,8 @@ reset ancilla[0];
 h ancilla[0];
 cx ancilla[0], q[2];
 
+opaque custom_rot(theta, phi) q;
+
 barrier q[0], q[1], q[2], ancilla[0];
 
 qft3 q[0], q[1], q[2];

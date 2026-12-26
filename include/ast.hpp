@@ -16,6 +16,7 @@ struct Node {
         // format of the comments here:
         // "tok:X" means the index of token X
         // "left, right" child's meaning before every key
+        // tok_index default points out where keyword can be found
         None,
         // tok_index == the first token index of the file
         // extra_index, npos
@@ -57,6 +58,7 @@ struct Node {
         Exp, 
         Sqrt, 
         // expression binary op
+        // tok_index == op itself
         // expression, expression
         Add, 
         Sub, 
@@ -68,11 +70,26 @@ struct Node {
         ExprList, 
         // ExprList, QRegRefList
         GateCall, 
-        // Condition (creg_name==nnInterger)
+        // Condition ("creg_name==nnInterger")
+        // tok_index == creg name, not "("
         // tok: creg_name, tok: nnInterger
         Condition, 
         // Condition, qop (Reset, Measure, or GateCall)
         If, 
+        // store two list for opaque and gate decl
+        // param list, qregref list
+        // extra, extra
+        TwoIdentList, 
+        // tok:gate_name, TwoIdentList
+        GateHeader, 
+        // extra, npos
+        GateBody, 
+        // GateHeader, npos
+        // store the gate name in tok_index
+        Opaque, 
+        // GateHeader, GateBody
+        // store the gate name in tok_index
+        GateDecl
     };
     // convert Node::Kind into std::stringview
     [[nodiscard]] static constexpr std::string_view kind_name(Kind kind) noexcept {
@@ -95,6 +112,7 @@ struct Node {
             case Kind::Power:       return "Power";
             case Kind::Ident:       return "Ident";
             case Kind::Number:      return "Number";
+            case Kind::Opaque:      return "Opaque";
             case Kind::Program:     return "Program";
             case Kind::Include:     return "Include";
             case Kind::Measure:     return "Measure";
@@ -106,13 +124,18 @@ struct Node {
             case Kind::QregDecl:    return "QregDecl";
             case Kind::ExprList:    return "ExprList";
             case Kind::GateCall:    return "GateCall";
+            case Kind::GateBody:    return "GateBody";
+            case Kind::GateDecl:    return "GateDecl";
             case Kind::Condition:   return "Condition";
+            case Kind::GateHeader:  return "GateHeader";
             case Kind::QregRefList: return "QregRefList";
+            case Kind::TwoIdentList:return "TwoIdentList";
         }
         return "?";
     }
     
     Kind kind = Kind::None;
+    // when error happened, point out tok_index in error msg
     size_t tok_index = npos;
     // index (left, right) have several different meanings:
     // 1. (left child, None)            for only one child

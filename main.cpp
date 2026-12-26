@@ -69,4 +69,4 @@ int main(int argc, char* argv[]) {
 }
 
 // g++ main.cpp -o main.exe -O3 -Wall -Wextra -g3 -std=c++20 -static -static-libgcc -static-libstdc++
-// opaque, gate decl
+// gate decl, expected gate body (using expected_qop)
