@@ -45,6 +45,7 @@ private:
             std::string msg = "cannot call last_token() when finger == 0";
             throw std::overflow_error(msg);
         }
+        return (*tokman)[finger-1];
     }
     
     // get token tokman[finger]
@@ -54,7 +55,7 @@ private:
     
     // get this->kind()
     [[nodiscard]] inline Token::Kind kind() const {
-        return this->kind();
+        return this->token().kind;
     }
 
     // check if token is as expected, return token index or npos if error occured
@@ -221,7 +222,7 @@ private:
         // first expression (required)
         extra.push_back(this->expected_expression());
         // loop { parse ", expression" }
-        while (this->kind() == Token::Kind::Comma) {
+        while (!panic && this->kind() == Token::Kind::Comma) {
             ++finger;
             extra.push_back(this->expected_expression());
         }
@@ -237,7 +238,7 @@ private:
         // the first identifier is required
         extra.push_back(this->expected(Token::Kind::Identifier));
         // loop { parse ", identifier" }
-        while (this->kind() == Token::Kind::Comma) {
+        while (!panic && this->kind() == Token::Kind::Comma) {
             ++finger;
             extra.push_back(this->expected(Token::Kind::Identifier));
         }
@@ -265,9 +266,10 @@ private:
                 ++finger;
                 // same as #1
                 left = ASTptr->add_list(Extra());
+            } else {
+                left = this->expected_identifier_list();
+                this->expected(Token::Kind::RightParen);
             }
-            left = this->expected_identifier_list();
-            this->expected(Token::Kind::RightParen);
         }
         // 2. qregref list
         right = this->expected_identifier_list();
@@ -316,6 +318,16 @@ private:
         }
     }
 
+    // parse GateHeader: gate name + two identifier list
+    inline size_t expected_gate_header() {
+        if (panic) return npos;
+        size_t tok_index = finger;
+        size_t left  = this->expected(Token::Kind::Identifier);
+        size_t right = this->expected_two_identifier_list();
+        Node::Kind kind = Node::Kind::GateHeader;
+        return ASTptr->add_node(kind, tok_index, left, right);
+    }
+
     // report error for a unknown token and skip it
     inline void handle_unknown() {
         std::string_view kind = Token::kind_name(this->kind());
@@ -336,8 +348,8 @@ private:
                 ++depth;
             }
             else if (kind == Token::Kind::RightBrace) {
-                if (depth == 0) break;
                 --depth;
+                if (depth == 0) { ++finger; break; }
             }
             else if (kind == Token::Kind::Semicolon && depth == 0) {
                 ++finger;
@@ -455,16 +467,14 @@ public:
                 this->expected(Token::Kind::Equal);
                 size_t value = this->expected(Token::Kind::nnInteger);
                 this->expected(Token::Kind::RightParen);
-                right = this->expected_qop();
                 left  = ASTptr->add_node(Node::Kind::Condition, condition_index, creg, value);
+                right = this->expected_qop();
                 top_extra.push_back(ASTptr->add_node(Node::Kind::If, tok_index, left, right));
                 continue;
             }
             if (this->kind() == Token::Kind::Opaque) {
-                ++finger;
-                // tok_index is gate name
-                tok_index = this->expected(Token::Kind::Identifier);
-                left = this->expected_two_identifier_list();
+                tok_index = ++finger;
+                left = this->expected_gate_header();
                 this->expected(Token::Kind::Semicolon);
                 top_extra.push_back(ASTptr->add_node(Node::Kind::Opaque, tok_index, left));
                 continue;
