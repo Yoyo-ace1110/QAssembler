@@ -76,7 +76,7 @@ private:
     } 
 
     // parse a bit or whole reg
-    inline size_t expected_ref(Node::Kind kind) {
+    inline size_t expected_ref(Node::Kind kind, bool in_body = false) {
         if (panic) return npos;
         size_t right = npos, tok_index = finger;
         bool is_qref = (kind == Node::Kind::QregRef);
@@ -85,28 +85,35 @@ private:
             constexpr std::string_view msg = "In expected_ref: Node::Kind must be ";
             throw std::invalid_argument(to_str(msg, "CregRef or QregRef"));
         }
-        // a Identifier is required
+        // an identifier is required
         size_t left = this->expected(Token::Kind::Identifier);
         // it may be only a bit (if "[" appears)
-        if (this->kind() == Token::Kind::LeftBracket) {
-            ++finger;
-            right = this->expected(Token::Kind::nnInteger);
-            this->expected(Token::Kind::RightBracket);
+        if (!panic && this->kind() == Token::Kind::LeftBracket) {
+            if (in_body) {
+                // inside a gate body, an argument is one qubit parameter: nothing to index
+                errman->emplace_back(this->token(), "gate body arguments cannot be indexed");
+                panic = true;
+            }
+            else {
+                ++finger;
+                right = this->expected(Token::Kind::nnInteger);
+                this->expected(Token::Kind::RightBracket);
+            }
         }
         return ASTptr->add_node(kind, tok_index, left, right);
     }
 
     // parse a list of qbit or whole qreg
-    inline size_t expected_qref_list() {
+    inline size_t expected_qref_list(bool in_body = false) {
         if (panic) return npos;
         size_t tok_index = finger;
         // ensure there are at least one ref in extra
-        Extra extra = {this->expected_ref(Node::Kind::QregRef)};
+        Extra extra = {this->expected_ref(Node::Kind::QregRef, in_body)};
         // try to scan for more ref
         // loop(scan "," and a ref)
         while (!panic && this->kind() == Token::Kind::Comma) {
             ++finger;
-            extra.push_back(this->expected_ref(Node::Kind::QregRef));
+            extra.push_back(this->expected_ref(Node::Kind::QregRef, in_body));
         }
         size_t left = ASTptr->add_list(std::move(extra));
         return ASTptr->add_node(Node::Kind::QregRefList, tok_index, left);
@@ -120,7 +127,7 @@ private:
         // limit the depth of recursive
         if (depth >= max_expression_depth) [[unlikely]] {
             std::string msg = "expression is nested too deeply";
-            errman->emplace_back(this->token(), msg, Error::Level::Warning);
+            errman->emplace_back(this->token(), msg);
             panic = true;
             return npos;
         }
@@ -328,6 +335,52 @@ private:
         return ASTptr->add_node(kind, tok_index, left, right);
     }
 
+    // parse gate body: { gate call or barrier }
+    inline size_t parse_body_statement() {
+        if (panic) return npos;
+        size_t tok_index, left, right;
+        if (this->kind() == Token::Kind::Barrier) {
+            tok_index = finger++;
+            Node::Kind kind = Node::Kind::Barrier;
+            left = this->expected_qref_list(true);
+            this->expected(Token::Kind::Semicolon);
+            return ASTptr->add_node(kind, tok_index, left);
+        }
+        if (this->kind() == Token::Kind::Identifier) {
+            tok_index = finger++;
+            Node::Kind kind = Node::Kind::GateCall;
+            left  = this->expected_exprssion_list();
+            right = this->expected_qref_list(true);
+            this->expected(Token::Kind::Semicolon);
+            return ASTptr->add_node(kind, tok_index, left, right);
+        }
+        return npos;
+    }
+    inline size_t expected_gate_body() {
+        if (panic) return npos;
+        Extra extra;
+        size_t left = npos;
+        size_t tok_index = finger;
+        Node::Kind kind = Node::Kind::GateBody;
+        this->expected(Token::Kind::LeftBrace);
+        // loop { parse statement}
+        while (this->kind() != Token::Kind::RightBrace && this->kind() != Token::Kind::Eof) {
+            if (panic) { this->recover(); continue; }
+            bool is_barrier = (this->kind() == Token::Kind::Barrier);
+            bool is_gate_call = (this->kind() == Token::Kind::Identifier);
+            if (is_barrier || is_gate_call) extra.push_back(this->parse_body_statement());
+            else {
+                constexpr std::string_view msg = "expected gate operation, got ";
+                std::string_view kind_name = Token::kind_name(this->kind());
+                errman->emplace_back(this->token(), to_str(msg, kind_name));
+                panic = true;
+            }
+        }
+        left = ASTptr->add_list(extra);
+        this->expected(Token::Kind::RightBrace);
+        return ASTptr->add_node(kind, tok_index, left);
+    }
+
     // report error for a unknown token and skip it
     inline void handle_unknown() {
         std::string_view kind = Token::kind_name(this->kind());
@@ -348,6 +401,7 @@ private:
                 ++depth;
             }
             else if (kind == Token::Kind::RightBrace) {
+                if (depth == 0) break;
                 --depth;
                 if (depth == 0) { ++finger; break; }
             }
@@ -473,10 +527,17 @@ public:
                 continue;
             }
             if (this->kind() == Token::Kind::Opaque) {
-                tok_index = ++finger;
+                tok_index = finger++;
                 left = this->expected_gate_header();
                 this->expected(Token::Kind::Semicolon);
                 top_extra.push_back(ASTptr->add_node(Node::Kind::Opaque, tok_index, left));
+                continue;
+            }
+            if (this->kind() == Token::Kind::Gate) {
+                tok_index = finger++;
+                left  = this->expected_gate_header();
+                right = this->expected_gate_body();
+                top_extra.push_back(ASTptr->add_node(Node::Kind::GateDecl, tok_index, left, right));
                 continue;
             }
             // skip unknown token and report error

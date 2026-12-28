@@ -85,10 +85,8 @@ struct Node {
         // extra, npos
         GateBody, 
         // GateHeader, npos
-        // store the gate name in tok_index
         Opaque, 
         // GateHeader, GateBody
-        // store the gate name in tok_index
         GateDecl
     };
     // convert Node::Kind into std::stringview
