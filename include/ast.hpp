@@ -215,6 +215,16 @@ private:
         if (tok_index == npos) return "?";
         return std::string((*tokman)[tok_index].text);
     }
+    // "a, b, c" from an extra that stores token indices
+    [[nodiscard]] std::string join_tokens(size_t extra_index) const {
+        if (extra_index == npos) return "?";
+        std::string result;
+        for (size_t tok : this->list(extra_index)) {
+            if (!result.empty()) result += ", ";
+            result += tok_text(tok);
+        }
+        return result;
+    }
     // push the children (node indices) of a node in source order
     inline void collect_children(const Node& node, std::vector<size_t>& out) const {
         using Kind = Node::Kind;
@@ -222,31 +232,49 @@ private:
         switch (node.kind) {
             // lists: the children are stored in extras
             case Kind::Program:
-            case Kind::QregRefList:
             case Kind::ExprList:
+            case Kind::GateBody:
+            case Kind::QregRefList: {
                 if (node.left != npos) {
-                    for (size_t child : this->list(node.left)) add(child);
+                    for (size_t child : this->list(node.left)) {
+                        add(child);
+                    }
                 }
                 break;
+            }
             // one child
+            case Kind::Ln:
+            case Kind::Neg:
+            case Kind::Sin:
+            case Kind::Cos:
+            case Kind::Tan:
+            case Kind::Exp:
+            case Kind::Sqrt:
             case Kind::Reset:
-            case Kind::Barrier:
-            case Kind::Neg: case Kind::Sin: case Kind::Cos: case Kind::Tan:
-            case Kind::Ln:  case Kind::Exp: case Kind::Sqrt:
+            case Kind::Opaque:
+            case Kind::Barrier: {
                 add(node.left);
                 break;
+            }
             // two children
+            case Kind::If:
+            case Kind::Add:
+            case Kind::Sub:
+            case Kind::Mul:
+            case Kind::Div:
+            case Kind::Power:
             case Kind::Measure:
             case Kind::GateCall:
-            case Kind::If:
-            case Kind::Add: case Kind::Sub: case Kind::Mul: case Kind::Div: case Kind::Power:
+            case Kind::GateDecl: {
                 add(node.left);
                 add(node.right);
                 break;
+            }
             // leaves, or the fields are tokens / numbers
-            default: break;
+            default: { break; }
         }
     }
+    // enumerate node and make label (for output)
     [[nodiscard]] std::string node_label(size_t index) const {
         const Node& node = nodes[index];
         std::string label(Node::kind_name(node.kind));
@@ -273,6 +301,12 @@ private:
             case Node::Kind::Number:
             case Node::Kind::Ident:
                 label += " " + tok_text(node.tok_index);
+                break;
+            case Node::Kind::GateHeader:
+                label += " " + tok_text(node.left);
+                break;
+            case Node::Kind::TwoIdentList:
+                label += " (" + join_tokens(node.left) + ") " + join_tokens(node.right);
                 break;
             default: break;
         }
