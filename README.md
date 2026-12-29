@@ -1,15 +1,35 @@
 # OpenQASM Assembler
 
 ## Project Overview
-This project is currently experimenting with converting OPENQASM 2.0 code into an Abstract Syntax Tree (AST). Future directions and goals are still being explored.
+This project parses OPENQASM 2.0 source code into an Abstract Syntax Tree (AST). Lexing and parsing are complete; the next stages are semantic analysis and the optimization of an intermediate representation. The final goal is still being explored.
 
 ## Current Progress
 - [x] **Lexing / Tokenizing**: Completed.
-- [ ] **Parsing**: In progress (aiming to produce an AST).
+- [x] **Parsing**: Completed. The whole OpenQASM 2.0 syntax is parsed into a flat AST, and error recovery lets a single run report many syntax errors.
 - [ ] **Semantic Analysis**: Not yet started.
+- [ ] **Intermediate Code Optimization**: Not yet started.
+
+## Planned Stages
+
+### Semantic Analysis
+The parser only checks the *shape* of a program. This stage will check its *meaning*:
+- **Names**: every register, gate and gate parameter that is used must be declared, and no name may be declared twice.
+- **Gate calls**: the number of parameters and qubits must match the declaration, and a gate may not call itself.
+- **Registers**: indices must be inside the register, and both sides of a `measure` must have the same size.
+- **Includes**: loading `qelib1.inc` and other files, and detecting circular includes.
+- **Values**: register sizes and the number in an `if` condition must be in a valid range.
+
+### Intermediate Code Optimization
+The checked AST will be lowered into a simpler intermediate representation, so that optimizations can run before any code is generated. Candidates are:
+- Constant folding of parameter expressions, such as `2*pi/3 + pi/6`.
+- Inlining of user-defined gates.
+- Cancelling adjacent self-inverse gates (for example, two `h` in a row).
+- Merging adjacent rotations on the same qubit.
+
+The exact set of optimizations is not decided yet.
 
 ## Future Directions
-Once the parsing and analysis stages are complete, the project will likely branch into one of two directions:
+Once semantic analysis and optimization are complete, the project will likely branch into one of two directions:
 1. **Transpilation**: Translating OpenQASM 2.0 into Python code targeting IBM's Qiskit API.
 2. **Simulation**: Simulating quantum circuit execution directly on classical computers.
 
@@ -20,7 +40,8 @@ then prints the abstract syntax tree (AST) it built. Run it with `main <file>`.
 
 **Input** (`Template.qasm`)
 
-```qasmOPENQASM 2.0;
+```qasm
+OPENQASM 2.0;
 include "qelib1.inc";
 
 // comment
@@ -113,312 +134,9 @@ c
 3
 ]
 ;
-creg
-flag
-[
-1
-]
-;
-gate
-cp
-(
-theta
-)
-control
-,
-target
-{
-u1
-(
-theta
-/
-2
-)
-control
-;
-cx
-control
-,
-target
-;
-u1
-(
--
-theta
-/
-2
-)
-target
-;
-cx
-control
-,
-target
-;
-u1
-(
-theta
-/
-2
-)
-target
-;
-}
-gate
-qft3
-q0
-,
-q1
-,
-q2
-{
-h
-q0
-;
-cp
-(
-pi
-/
-2
-)
-q1
-,
-q0
-;
-cp
-(
-pi
-/
-4
-)
-q2
-,
-q0
-;
-h
-q1
-;
-cp
-(
-pi
-/
-2
-)
-q2
-,
-q1
-;
-h
-q2
-;
-cx
-q0
-,
-q2
-;
-cx
-q2
-,
-q0
-;
-cx
-q0
-,
-q2
-;
-}
-h
-q
-[
-0
-]
-;
-cx
-q
-[
-0
-]
-,
-q
-[
-1
-]
-;
-cx
-q
-[
-1
-]
-,
-q
-[
-2
-]
-;
-reset
-ancilla
-[
-0
-]
-;
-h
-ancilla
-[
-0
-]
-;
-cx
-ancilla
-[
-0
-]
-,
-q
-[
-2
-]
-;
-opaque
-custom_rot
-(
-theta
-,
-phi
-)
-q
-;
-barrier
-q
-[
-0
-]
-,
-q
-[
-1
-]
-,
-q
-[
-2
-]
-,
-ancilla
-[
-0
-]
-;
-qft3
-q
-[
-0
-]
-,
-q
-[
-1
-]
-,
-q
-[
-2
-]
-;
-rz
-(
-2
-*
-pi
-/
-3
-+
-pi
-/
-6
-)
-q
-[
-0
-]
-;
-rx
-(
-pi
-/
-4
-)
-q
-[
-1
-]
-;
-barrier
-q
-[
-0
-]
-,
-q
-[
-1
-]
-,
-q
-[
-2
-]
-,
-ancilla
-[
-0
-]
-;
-measure
-ancilla
-[
-0
-]
-->
-flag
-[
-0
-]
-;
-if
-(
-flag
-==
-1
-)
-x
-q
-[
-0
-]
-;
-if
-(
-flag
-==
-1
-)
-z
-q
-[
-2
-]
-;
-measure
-q
-[
-0
-]
-->
-c
-[
-0
-]
-;
+
+<...skip>
+
 measure
 q
 [
@@ -703,7 +421,94 @@ Program  #187
   CregDecl c[3]  #4
   CregDecl flag[1]  #5
   GateDecl  #41
+    GateHeader cp  #7
+    GateBody  #40
+      GateCall u1  #14
+        ExprList  #11
+          Div  #10
+            Ident theta  #8
+            Number 2  #9
+        QregRefList  #13
+          QregRef control  #12
+      GateCall cx  #19
+        ExprList  #15
+        QregRefList  #18
+          QregRef control  #16
+          QregRef target  #17
+      GateCall u1  #27
+        ExprList  #24
+          Div  #23
+            Neg  #21
+              Ident theta  #20
+            Number 2  #22
+        QregRefList  #26
+          QregRef target  #25
+      GateCall cx  #32
+        ExprList  #28
+        QregRefList  #31
+          QregRef control  #29
+          QregRef target  #30
+      GateCall u1  #39
+        ExprList  #36
+          Div  #35
+            Ident theta  #33
+            Number 2  #34
+        QregRefList  #38
+          QregRef target  #37
   GateDecl  #96
+    GateHeader qft3  #43
+    GateBody  #95
+      GateCall h  #47
+        ExprList  #44
+        QregRefList  #46
+          QregRef q0  #45
+      GateCall cp  #55
+        ExprList  #51
+          Div  #50
+            Pi  #48
+            Number 2  #49
+        QregRefList  #54
+          QregRef q1  #52
+          QregRef q0  #53
+      GateCall cp  #63
+        ExprList  #59
+          Div  #58
+            Pi  #56
+            Number 4  #57
+        QregRefList  #62
+          QregRef q2  #60
+          QregRef q0  #61
+      GateCall h  #67
+        ExprList  #64
+        QregRefList  #66
+          QregRef q1  #65
+      GateCall cp  #75
+        ExprList  #71
+          Div  #70
+            Pi  #68
+            Number 2  #69
+        QregRefList  #74
+          QregRef q2  #72
+          QregRef q1  #73
+      GateCall h  #79
+        ExprList  #76
+        QregRefList  #78
+          QregRef q2  #77
+      GateCall cx  #84
+        ExprList  #80
+        QregRefList  #83
+          QregRef q0  #81
+          QregRef q2  #82
+      GateCall cx  #89
+        ExprList  #85
+        QregRefList  #88
+          QregRef q2  #86
+          QregRef q0  #87
+      GateCall cx  #94
+        ExprList  #90
+        QregRefList  #93
+          QregRef q0  #91
+          QregRef q2  #92
   GateCall h  #100
     ExprList  #97
     QregRefList  #99
@@ -730,6 +535,7 @@ Program  #187
       QregRef ancilla[0]  #118
       QregRef q[2]  #119
   Opaque  #124
+    GateHeader custom_rot  #123
   Barrier  #130
     QregRefList  #129
       QregRef q[0]  #125
@@ -772,13 +578,13 @@ Program  #187
     QregRef ancilla[0]  #163
     CregRef flag[0]  #164
   If  #171
-    Condition flag == flag  #166
+    Condition flag == 1  #166
     GateCall x  #170
       ExprList  #167
       QregRefList  #169
         QregRef q[0]  #168
   If  #177
-    Condition flag == flag  #172
+    Condition flag == 1  #172
     GateCall z  #176
       ExprList  #173
       QregRefList  #175
@@ -793,3 +599,4 @@ Program  #187
     QregRef q[2]  #184
     CregRef c[2]  #185
 ```
+d
