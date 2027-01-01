@@ -15,6 +15,8 @@ private:
     // use a finger to point at current token
     size_t finger = npos;
     SrcFile* file = nullptr;
+    // Include nodes of the file being parsed
+    std::vector<size_t> includes;
 
     // information of every operators
     // including precedence, kind, and right_assoc
@@ -415,8 +417,11 @@ private:
     }
 
 public:
+    // parse a tree for each file
     inline size_t parse(SrcFile* srcfile) {
+        panic = false;
         file = srcfile;
+        includes.clear();
         // extra of "Program"
         Extra top_extra;
         size_t program_left;
@@ -443,7 +448,9 @@ public:
                 tok_index = finger++;
                 left  = this->expected(Token::Kind::StringLiteral);
                 this->expected(Token::Kind::Semicolon);
-                top_extra.push_back(ASTptr->add_node(Node::Kind::Include, tok_index, left));
+                size_t node = ASTptr->add_node(Node::Kind::Include, tok_index, left);
+                top_extra.push_back(node);
+                includes.push_back(node);
                 continue;
             }
             if (this->kind() == Token::Kind::CReg) {
@@ -545,6 +552,11 @@ public:
         }
         program_left = ASTptr->add_list(std::move(top_extra));
         return ASTptr->add_node(Node::Kind::Program, file->tok_begin, program_left);
+    }
+
+    // access this->includes
+    [[nodiscard]] inline const std::vector<size_t>& include_nodes() const {
+        return includes; 
     }
 };
 

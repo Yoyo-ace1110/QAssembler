@@ -23,7 +23,7 @@ struct Node {
         Program,
         // tok:version, npos
         OpenQASM,
-        // tok:filepath, npos
+        // tok:filepath, npos/file_id
         Include, 
         // tok:creg_name, creg_size
         CregDecl, 
@@ -284,6 +284,9 @@ private:
                 break;
             case Node::Kind::Include:
                 label += " \"" + tok_text(node.left) + "\"";
+                if (node.right != npos) {
+                    label += (" -> file " + std::to_string(node.right));
+                }
                 break;
             case Node::Kind::QregDecl:
             case Node::Kind::CregDecl:
@@ -314,6 +317,10 @@ private:
     }
 
 public:
+    // parser will make a tree for each file
+    // another file id will be stored in Include.right
+    // you can access included file through srcman->getfile(Include.right).root
+    // the "root" refers to the index of Node Program of the other file that was included
     inline constexpr AST() noexcept = default;
 
     [[nodiscard]] inline constexpr size_t length() const noexcept {
@@ -338,7 +345,20 @@ public:
         }
         return extras[index];
     }
-    
+    [[nodiscard]] inline constexpr const Node& at(size_t index) const {
+        return nodes.at(index);
+    }
+
+    // only for Include Node to store file_id in node.right
+    inline void set_right(size_t index, size_t value) {
+        if (nodes.at(index).kind == Node::Kind::Include) [[likely]] {
+            nodes.at(index).right = value;
+            return;
+        }
+        throw std::invalid_argument("AST::set_right: node kind must be Include");
+    }
+
+    // print AST as a tree, root is the index of Node Program
     inline void tree(std::ostream& os, size_t root) const {
         if (root >= nodes.size()) return;
         std::vector<std::pair<size_t, size_t>> stack = {{root, 0}};    // (node, depth)
@@ -355,7 +375,6 @@ public:
             }
         }
     }
-    // print every file: each file has its own Program node
     inline void tree(std::ostream& os) const {
         for (size_t i = 0; i < nodes.size(); ++i) {
             if (nodes[i].kind == Node::Kind::Program) this->tree(os, i);

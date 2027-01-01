@@ -4,6 +4,7 @@
 #include"forward.hpp"
 
 struct SrcLoc {
+    // use offset and file_id to record location
     size_t offset = npos;
     size_t file_id = npos;
 
@@ -14,7 +15,15 @@ struct SrcLoc {
 };
 
 struct SrcFile {
-    size_t id = npos;
+    // id: independ id for every file
+    // root: the index of Node Program
+    // content: raw file content that should not be modified
+    //          the function of it is to show where errors occured
+    // modified: content modified by preprocessor, will be read by lexer
+    // line_offsets: the index of the beginning of line in content
+    // tok_begin/tok_end: index where tokens are stored in tokman
+    size_t id = npos;  
+    size_t root = npos; 
     std::string content;
     std::string modified;
     std::vector<size_t> line_offsets;
@@ -69,7 +78,7 @@ struct SrcCoord {
     size_t file_id;
     size_t row, col;
 
-    // constructor
+    // converted from SrcLoc, use coordinate and file_id to record location
     inline explicit SrcCoord(const SrcLoc& srcloc) : file_id(srcloc.file_id) {
         Coordinate coord = this->file_ptr()->get_coord(srcloc.offset);
         row = coord.row; 

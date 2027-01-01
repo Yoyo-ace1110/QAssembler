@@ -57,6 +57,11 @@ TokenManager* tokman = nullptr;
 AST*          ASTptr = nullptr;
 
 // utilitys
+struct [[nodiscard]] LoadedFile {
+    std::string key;
+    size_t file_id;
+};
+
 struct [[nodiscard]] Coordinate {
     // starts with 1
     size_t row = npos;

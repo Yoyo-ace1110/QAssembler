@@ -6,6 +6,7 @@ test.cpp
 test.qasm
 trash.txt
 result.txt
+output.txt
 test_error.qasm
 test_correct.qasm
 CompilerExample/
